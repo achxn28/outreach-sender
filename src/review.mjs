@@ -170,11 +170,13 @@ async function sendBatch(batch) {
       draft.attempts -= 1;
     });
     busy = false;
-    if (saveError.startsWith('Duplicate recipient')) {
-      byId('queue-feedback').textContent = saveError;
-      saveError = '';
-    }
+    const validationError = saveError.startsWith('Duplicate recipient') ? saveError : '';
+    if (validationError) saveError = '';
     render();
+    if (validationError) {
+      const feedback = byId('editor').open ? 'feedback' : 'queue-feedback';
+      byId(feedback).textContent = validationError;
+    }
     return;
   }
   byId('queue-feedback').textContent = '';
