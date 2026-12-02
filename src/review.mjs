@@ -78,9 +78,13 @@ function renderStatus() {
   byId('scenario').disabled = busy;
   byId('reset').hidden = !receipt || busy;
   byId('reset').disabled = !!saveError;
-  byId('storage-status').textContent = writes ? 'Saving locally…' : saveError
+  const storageStatus = writes ? 'Saving locally…' : saveError
     ? `Storage error: ${saveError}` : ready ? 'Saved locally' : 'Loading drafts…';
-  byId('retry-save').hidden = !ready || !saveError || !!writes;
+  byId('storage-status').textContent = storageStatus;
+  byId('editor-storage-status').textContent = storageStatus;
+  for (const id of ['retry-save', 'retry-editor-save']) {
+    byId(id).hidden = !ready || !saveError || !!writes;
+  }
 }
 
 function renderEditor(fill) {
@@ -99,7 +103,7 @@ function renderEditor(fill) {
     Sending: 'Waiting for the simulated response.',
     Sent: 'Accepted in the simulation.',
     Failed: 'Simulated rejection. Retry this message on its own.',
-    'Needs check': 'Simulated timeout. In a live batch, check Gmail Sent before retrying.'
+    'Needs check': 'The simulation was interrupted or timed out. No email was sent.'
   }[state] ?? '';
   byId('approve').disabled = locked || state === 'Approved';
   byId('approve').innerHTML = state === 'Approved' ? 'Approved' : 'Approve <kbd>A</kbd>';
@@ -143,16 +147,26 @@ function mark(state) {
 }
 
 async function sendBatch(batch) {
-  if (busy || !batch.length) return;
+  if (!ready || busy || saveError || !batch.length) return;
   busy = true;
   submitted = batch.length;
   completed = 0;
   const scenario = byId('scenario').value;
+  const previousStates = batch.map((draft) => draft.state);
   for (const draft of batch) {
     draft.attempts += 1;
     draft.state = 'Sending';
   }
   render();
+  if (!await persist()) {
+    batch.forEach((draft, index) => {
+      draft.state = previousStates[index];
+      draft.attempts -= 1;
+    });
+    busy = false;
+    render();
+    return;
+  }
   byId('send').classList.remove('burst');
   requestAnimationFrame(() => byId('send').classList.add('burst'));
   setTimeout(() => {
@@ -164,6 +178,7 @@ async function sendBatch(batch) {
     draft.state = demoOutcome(scenario, index, draft.attempts);
     completed += 1;
     render();
+    await persist();
   }));
   busy = false;
   render();
@@ -218,20 +233,25 @@ byId('reset').addEventListener('click', () => {
   render();
   void persist();
 });
-byId('retry-save').addEventListener('click', async () => {
-  await persist();
-  renderEditor(false);
-});
+for (const id of ['retry-save', 'retry-editor-save']) {
+  byId(id).addEventListener('click', async () => {
+    await persist();
+    renderEditor(false);
+  });
+}
 
 async function restoreBatch() {
   try {
     const saved = await storage.load();
     drafts = saved?.drafts ?? makeDrafts();
     receipt = saved?.receipt ?? false;
+    const interrupted = drafts.filter((draft) => draft.state === 'Sending');
+    for (const draft of interrupted) draft.state = 'Needs check';
+    if (interrupted.length) receipt = true;
     selected = visibleDrafts()[0];
     ready = true;
     render();
-    if (!saved) await persist();
+    if (!saved || interrupted.length) await persist();
   } catch (error) {
     saveError = String(error);
     renderStatus();
