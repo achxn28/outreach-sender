@@ -146,3 +146,54 @@ pub(crate) fn valid_source(value: &str) -> bool {
                 && url.password().is_none()
         })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn input() -> serde_json::Value {
+        json!({
+            "schema_version": 1,
+            "batch_id": "sample-run",
+            "campaign_id": "professor",
+            "drafts": [{
+                "lead_id": "lead-a",
+                "name": "Sample Lead",
+                "organization": "Sample Lab",
+                "to": "lead@example.org",
+                "subject": "Summer 2027",
+                "body": "Hello,\n\nI read about your sample project.",
+                "contact": "https://example.org/contact",
+                "source": "https://example.org/project"
+            }]
+        })
+    }
+
+    #[test]
+    fn imports_drafts_for_review() {
+        let batch = parse(&serde_json::to_vec(&input()).unwrap()).unwrap();
+        assert_eq!(batch.campaign_id.as_deref(), Some("professor"));
+        assert_eq!(batch.drafts[0].lead_id.as_deref(), Some("lead-a"));
+        assert_eq!(batch.drafts[0].state, DraftState::Review);
+        assert_eq!(batch.drafts[0].attempts, 0);
+    }
+
+    #[test]
+    fn reports_duplicate_and_invalid_rows() {
+        let mut batch = input();
+        let duplicate = batch["drafts"][0].clone();
+        let mut invalid = duplicate.clone();
+        invalid["source"] = json!("file:///private/example");
+        batch["drafts"]
+            .as_array_mut()
+            .unwrap()
+            .extend([duplicate, invalid]);
+
+        let error = parse(&serde_json::to_vec(&batch).unwrap())
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Draft 2: Duplicate"));
+        assert!(error.contains("Draft 3: Contact and source"));
+    }
+}

@@ -285,4 +285,34 @@ mod tests {
         assert_eq!(active.load()?.unwrap().batch, parked);
         Ok(())
     }
+
+    #[test]
+    fn imports_are_idempotent_and_archive_reviewed_edits() -> StorageResult<()> {
+        let directory = tempfile::tempdir()?;
+        let mut store = Store::open(&directory.path().join("outreach.sqlite3"))?;
+        let mut first = batch(DraftState::Review);
+        first.batch_id = Some("first".into());
+        first.campaign_id = Some("professor".into());
+        first.drafts[0].lead_id = Some("lead-a".into());
+        assert!(store.import(&first)?);
+
+        let mut reviewed = first.clone();
+        reviewed.drafts[0].subject = "Keep this edit".into();
+        reviewed.drafts[0].state = DraftState::Approved;
+        store.save(1, &reviewed)?;
+        assert!(!store.import(&first)?);
+        assert_eq!(store.load()?.unwrap().batch, reviewed);
+
+        let mut second = first.clone();
+        second.batch_id = Some("second".into());
+        assert!(store.import(&second).is_err());
+        second.drafts[0].lead_id = Some("lead-b".into());
+        second.drafts[0].to = "lead-b@example.org".into();
+        assert!(store.import(&second)?);
+        assert!(!store.import(&first)?);
+        assert_eq!(store.batches()?.1, vec![reviewed.clone()]);
+        assert!(store.reopen("first")?);
+        assert_eq!(store.load()?.unwrap().batch, reviewed);
+        Ok(())
+    }
 }
