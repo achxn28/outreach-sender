@@ -94,7 +94,52 @@ impl Store {
     }
 
     pub fn save(&self, revision: i64, batch: &Batch) -> StorageResult<i64> {
-        Self::write_batch(&self.0, revision, batch)
+        if !batch
+            .drafts
+            .iter()
+            .any(|draft| draft.state == DraftState::Sending)
+        {
+            return Self::write_batch(&self.0, revision, batch);
+        }
+        // A batch switch and its duplicate check must see the same database state.
+        let tx = self.0.unchecked_transaction()?;
+        Self::validate_pending_recipients(&tx, batch)?;
+        let revision = Self::write_batch(&tx, revision, batch)?;
+        tx.commit()?;
+        Ok(revision)
+    }
+
+    fn validate_pending_recipients(connection: &Connection, batch: &Batch) -> StorageResult<()> {
+        let archived = Self::archived(connection)?;
+        for pending in batch
+            .drafts
+            .iter()
+            .filter(|draft| draft.state == DraftState::Sending)
+        {
+            let matches = |other: &Draft| pending.to.trim().eq_ignore_ascii_case(other.to.trim());
+            let duplicate_here = batch.drafts.iter().any(|other| {
+                other.id != pending.id
+                    && matches!(
+                        other.state,
+                        DraftState::Sending | DraftState::Sent | DraftState::NeedsCheck
+                    )
+                    && matches(other)
+            });
+            let duplicate_archived = batch.campaign_id.is_some()
+                && archived
+                    .iter()
+                    .filter(|old| old.campaign_id == batch.campaign_id)
+                    .flat_map(|old| &old.drafts)
+                    .any(matches);
+            if duplicate_here || duplicate_archived {
+                return Err(format!(
+                    "Duplicate recipient on draft {}. Review the address before sending.",
+                    pending.id
+                )
+                .into());
+            }
+        }
+        Ok(())
     }
 
     fn write_batch(connection: &Connection, revision: i64, batch: &Batch) -> StorageResult<i64> {
@@ -338,6 +383,32 @@ mod tests {
         );
         saved.drafts[1].state = DraftState::Sending;
         assert!(crate::receipt::rehearsal(&saved).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn blocks_duplicate_edited_recipients_before_sending() -> StorageResult<()> {
+        let directory = tempfile::tempdir()?;
+        let store = Store::open(&directory.path().join("outreach.sqlite3"))?;
+        let mut approved = batch(DraftState::Approved);
+        let mut other = approved.drafts[0].clone();
+        other.id = 2;
+        other.to = " SAMPLE@EXAMPLE.ORG ".into();
+        approved.drafts.push(other);
+        store.save(0, &approved)?;
+
+        let mut pending = approved.clone();
+        for draft in &mut pending.drafts {
+            draft.state = DraftState::Sending;
+        }
+        assert!(store
+            .save(1, &pending)
+            .unwrap_err()
+            .to_string()
+            .contains("Duplicate recipient"));
+        assert_eq!(store.load()?.unwrap().batch, approved);
+        pending.drafts[1].to = "other@example.org".into();
+        assert_eq!(store.save(1, &pending)?, 2);
         Ok(())
     }
 }

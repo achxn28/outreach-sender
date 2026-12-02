@@ -170,9 +170,14 @@ async function sendBatch(batch) {
       draft.attempts -= 1;
     });
     busy = false;
+    if (saveError.startsWith('Duplicate recipient')) {
+      byId('queue-feedback').textContent = saveError;
+      saveError = '';
+    }
     render();
     return;
   }
+  byId('queue-feedback').textContent = '';
   byId('send').classList.remove('burst');
   requestAnimationFrame(() => byId('send').classList.add('burst'));
   setTimeout(() => {
