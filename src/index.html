@@ -6,12 +6,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./review.mjs"></script>
+  <script type="module" src="./gmail-account.mjs"></script>
   <title>Outreach Sender</title>
 </head>
 <body>
   <header class="masthead">
     <div><span class="brand">Outreach Sender</span><span class="demo">Simulation</span></div>
-    <div class="sender"><span>Sending account</span><code>andrew@example.org</code></div>
+    <div class="sender"><button id="gmail-open" type="button" aria-haspopup="dialog">Gmail account</button></div>
   </header>
   <main>
     <section class="overview">
@@ -57,6 +58,21 @@
       <button id="send" class="send">Send 0 approved</button>
     </div>
   </footer>
+  <dialog class="editor gmail-account" id="gmail-account" aria-labelledby="gmail-heading">
+    <div class="editor-top">
+      <h2 id="gmail-heading">Gmail account</h2>
+      <button id="gmail-close" type="button" autofocus>Close</button>
+    </div>
+    <p>Connect and verify your account. Batch sends are still simulated.</p>
+    <p id="gmail-status" role="status"></p>
+    <code id="gmail-config-path" hidden></code>
+    <div class="actions">
+      <button id="gmail-refresh" type="button">Reload setup</button>
+      <button id="gmail-connect" type="button" hidden>Connect Gmail</button>
+      <button id="gmail-verify" type="button" hidden>Verify connection</button>
+      <button id="gmail-forget" type="button" hidden>Forget on this Mac</button>
+    </div>
+  </dialog>
   <template id="row-template">
     <button class="row" aria-haspopup="dialog"><span class="identity"><strong></strong><small></small></span><span class="state"></span><span class="preview"><strong></strong><small class="opener"></small><small class="full-body"></small></span></button>
   </template>
