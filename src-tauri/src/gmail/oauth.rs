@@ -99,6 +99,7 @@ impl DesktopClient {
                 ("grant_type", "authorization_code"),
             ],
         )?;
+        tokens.require_send_scope(true)?;
         let user = identity(&client, &tokens.access_token)?;
         let refresh_token = tokens
             .refresh_token
@@ -111,7 +112,10 @@ impl DesktopClient {
         })
     }
 
-    pub(super) fn verify(&self, credentials: &Credentials) -> Result<(), String> {
+    pub(super) fn verified_session(
+        &self,
+        credentials: &Credentials,
+    ) -> Result<(Client, String), String> {
         if !self.matches(credentials) {
             return Err(
                 "The saved account uses a different Google OAuth client. Connect again.".into(),
@@ -127,13 +131,14 @@ impl DesktopClient {
                 ("grant_type", "refresh_token"),
             ],
         )?;
+        tokens.require_send_scope(false)?;
         let user = identity(&client, &tokens.access_token)?;
         if !user.email.eq_ignore_ascii_case(&credentials.email) {
             return Err(
                 "The Google account no longer matches the saved address. Connect again.".into(),
             );
         }
-        Ok(())
+        Ok((client, tokens.access_token))
     }
 }
 
@@ -141,7 +146,19 @@ impl DesktopClient {
 struct TokenResponse {
     access_token: String,
     refresh_token: Option<String>,
-    scope: String,
+    scope: Option<String>,
+}
+
+impl TokenResponse {
+    fn require_send_scope(&self, initial: bool) -> Result<(), String> {
+        if self.scope.as_deref().map_or(!initial, |scopes| {
+            scopes.split_whitespace().any(|scope| scope == SEND_SCOPE)
+        }) {
+            Ok(())
+        } else {
+            Err("Google did not grant Gmail send permission. Reconnect and allow it.".into())
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -154,6 +171,7 @@ fn http_client() -> Result<Client, String> {
     Client::builder()
         .timeout(Duration::from_secs(15))
         .redirect(Policy::none())
+        .retry(reqwest::retry::never())
         .build()
         .map_err(|_| "Could not initialize the Google connection.".into())
 }
@@ -173,13 +191,8 @@ fn token(client: &Client, form: &[(&str, &str)]) -> Result<TokenResponse, String
     let tokens: TokenResponse = response
         .json()
         .map_err(|_| "Google returned an incomplete token response.".to_string())?;
-    if tokens.access_token.is_empty()
-        || !tokens
-            .scope
-            .split_whitespace()
-            .any(|scope| scope == SEND_SCOPE)
-    {
-        return Err("Google did not grant Gmail send permission. Reconnect and allow it.".into());
+    if tokens.access_token.is_empty() {
+        return Err("Google did not return an access token.".into());
     }
     Ok(tokens)
 }

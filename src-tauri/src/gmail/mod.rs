@@ -1,6 +1,7 @@
 mod callback;
 mod credentials;
 mod oauth;
+mod test_mail;
 
 use std::{path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Manager};
@@ -14,6 +15,7 @@ pub(crate) struct AccountStatus {
     config_path: PathBuf,
     configured: bool,
     email: Option<String>,
+    test_message_id: Option<String>,
 }
 
 fn config_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -38,6 +40,7 @@ fn status(app: &AppHandle) -> Result<AccountStatus, String> {
         config_path,
         configured,
         email,
+        test_message_id: None,
     })
 }
 
@@ -61,7 +64,7 @@ fn verify(app: &AppHandle) -> Result<AccountStatus, String> {
     let client = oauth::DesktopClient::read(&config_path(app)?)?;
     let account = credentials::read(&app.config().identifier)?
         .ok_or("Connect Gmail before checking the account.")?;
-    client.verify(&account)?;
+    client.verified_session(&account)?;
     status(app)
 }
 
@@ -70,6 +73,7 @@ enum Operation {
     Connect,
     Verify,
     Forget,
+    TestSend(String),
 }
 
 async fn run(app: AppHandle, operation: Operation) -> Result<AccountStatus, String> {
@@ -83,6 +87,18 @@ async fn run(app: AppHandle, operation: Operation) -> Result<AccountStatus, Stri
             Operation::Status => status(&app),
             Operation::Connect => connect(&app),
             Operation::Verify => verify(&app),
+            Operation::TestSend(expected_email) => {
+                let client = oauth::DesktopClient::read(&config_path(&app)?)?;
+                let account = credentials::read(&app.config().identifier)?
+                    .ok_or("Connect Gmail before sending a test email.")?;
+                if account.email != expected_email {
+                    return Err("The saved Gmail account changed. Reopen account settings.".into());
+                }
+                let (session, access) = client.verified_session(&account)?;
+                let mut status = status(&app)?;
+                status.test_message_id = Some(test_mail::send(&session, &access, &account.email)?);
+                Ok(status)
+            }
             Operation::Forget => {
                 credentials::forget(&app.config().identifier)?;
                 status(&app)
@@ -111,4 +127,12 @@ pub(crate) async fn gmail_verify(app: AppHandle) -> Result<AccountStatus, String
 #[tauri::command]
 pub(crate) async fn gmail_forget(app: AppHandle) -> Result<AccountStatus, String> {
     run(app, Operation::Forget).await
+}
+
+#[tauri::command]
+pub(crate) async fn gmail_test_send(
+    app: AppHandle,
+    expected_email: String,
+) -> Result<AccountStatus, String> {
+    run(app, Operation::TestSend(expected_email)).await
 }

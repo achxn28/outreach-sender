@@ -69,6 +69,7 @@ fn main() {
             gmail::gmail_status,
             gmail::gmail_connect,
             gmail::gmail_verify,
+            gmail::gmail_test_send,
             gmail::gmail_forget
         ])
         .setup(|app| {
