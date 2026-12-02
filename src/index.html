@@ -4,9 +4,52 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./review.mjs"></script>
   <title>Outreach Sender</title>
 </head>
 <body>
-  <main>Outreach Sender</main>
+  <header class="masthead">
+    <div><span class="brand">Outreach Sender</span><span class="demo">Simulation</span></div>
+    <div class="sender"><span>Sending account</span><code>andrew@example.org</code></div>
+  </header>
+  <main>
+    <section class="overview">
+      <div><p class="eyebrow">Summer 2027 / Professors + startups</p><h1 id="heading">Review batch</h1></div>
+      <button id="reset" hidden>Load sample batch</button>
+    </section>
+    <div class="workspace">
+      <section class="queue" aria-label="Draft queue">
+        <div class="queue-toolbar">
+          <span id="progress"></span>
+          <label class="filter"><input id="parked" type="checkbox"> Show parked</label>
+        </div>
+        <div id="rows"></div>
+      </section>
+      <section class="editor" id="editor" aria-labelledby="recipient">
+        <div class="editor-top"><div><p id="campaign" class="eyebrow"></p><h2 id="recipient"></h2><p id="organization"></p></div><button id="close">Close draft</button></div>
+        <label>To<input id="to" type="email" spellcheck="false"></label>
+        <label>Subject<input id="subject" type="text"></label>
+        <label>Message<textarea id="body" rows="8"></textarea></label>
+        <details><summary>Source evidence <span>Sample links</span></summary><div class="sources"><a id="contact" target="_blank" rel="noopener">Contact address</a><a id="source" target="_blank" rel="noopener">Personalized opener</a></div></details>
+        <p id="feedback" role="status"></p>
+        <div class="actions">
+          <button id="approve">Approve <kbd>A</kbd></button>
+          <button id="park">Park <kbd>P</kbd></button>
+          <button id="skip">Skip <kbd>S</kbd></button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer>
+    <div><p id="total" role="status"></p><code>andrew@example.org</code></div>
+    <div class="send-tools">
+      <label>Demo result <select id="scenario"><option value="mixed">Mixed results</option><option value="success">All successful</option></select></label>
+      <button id="send" class="send">Send 0 approved</button>
+    </div>
+  </footer>
+  <template id="row-template">
+    <button class="row"><span class="marker" aria-hidden="true"></span><span class="identity"><strong></strong><small></small></span><span class="preview"><strong></strong><small></small></span><span class="state"></span></button>
+  </template>
 </body>
 </html>

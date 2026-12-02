@@ -1,0 +1,185 @@
+import { makeDrafts, getOpener, canApprove, editDraft, demoOutcome } from './drafts.mjs';
+
+const byId = (id) => document.getElementById(id);
+const fields = ['to', 'subject', 'body'];
+const terminal = ['Sending', 'Sent', 'Failed', 'Needs check'];
+const trimmed = (state) => state.toLowerCase().replace(' ', '-');
+let drafts = makeDrafts();
+let selected = drafts[0];
+let busy = false;
+let receipt = false;
+let completed = 0;
+let submitted = 0;
+let panelOpen = false;
+
+function visibleDrafts() {
+  return drafts.filter((draft) => draft.state !== 'Parked' || byId('parked').checked);
+}
+
+function renderQueue() {
+  const rows = byId('rows');
+  const focused = document.activeElement?.dataset.id;
+  const visible = visibleDrafts();
+  rows.replaceChildren(...visible.map((draft) => {
+    const row = byId('row-template').content.firstElementChild.cloneNode(true);
+    row.dataset.id = draft.id;
+    row.dataset.state = trimmed(draft.state);
+    row.setAttribute('aria-pressed', String(draft === selected));
+    row.tabIndex = draft === selected || (!visible.includes(selected) && draft === visible[0]) ? 0 : -1;
+    row.querySelector('.identity strong').textContent = draft.name;
+    row.querySelector('.identity small').textContent = draft.organization;
+    row.querySelector('.preview strong').textContent = draft.subject;
+    row.querySelector('.preview small').textContent = getOpener(draft.body);
+    row.querySelector('.state').textContent = draft.state;
+    row.addEventListener('click', () => selectDraft(draft));
+    return row;
+  }));
+  if (focused) (rows.querySelector(`[data-id="${focused}"]`) || rows.querySelector('[tabindex="0"]'))?.focus();
+  if (!visible.length) rows.textContent = 'No visible drafts. Show parked to review them.';
+}
+
+function renderStatus() {
+  const approved = drafts.filter((draft) => draft.state === 'Approved').length;
+  const count = (state) => drafts.filter((draft) => draft.state === state).length;
+  byId('heading').textContent = receipt ? 'Batch receipt' : 'Review batch';
+  byId('progress').textContent = `10 drafts · ${count('Parked')} parked`;
+  byId('total').textContent = receipt
+    ? `${count('Sent')} sent · ${count('Failed')} failed · ${count('Needs check')} need checking`
+    : `${approved} approved of 10 drafts`;
+  byId('send').textContent = busy ? `Sending ${completed} of ${submitted}` : `Send ${approved} approved`;
+  byId('send').disabled = busy || !approved;
+  byId('scenario').disabled = busy;
+  byId('reset').hidden = !receipt || busy;
+}
+
+function renderEditor(fill) {
+  const editor = byId('editor');
+  editor.classList.toggle('open', panelOpen);
+  editor.hidden = !selected;
+  if (!selected) return;
+  const { name, organization, campaign, state } = selected;
+  byId('recipient').textContent = name;
+  byId('organization').textContent = organization;
+  byId('campaign').textContent = campaign;
+  const locked = busy || terminal.includes(state);
+  for (const field of fields) {
+    if (fill) byId(field).value = selected[field];
+    byId(field).readOnly = locked;
+  }
+  for (const field of ['contact', 'source']) byId(field).href = selected[field];
+  byId('feedback').textContent = {
+    Sending: 'Waiting for the simulated response.',
+    Sent: 'Accepted in the simulation.',
+    Failed: 'Simulated rejection. Retry this message on its own.',
+    'Needs check': 'Simulated timeout. In a live batch, check Gmail Sent before retrying.'
+  }[state] ?? '';
+  byId('approve').disabled = locked || state === 'Approved';
+  byId('approve').innerHTML = state === 'Approved' ? 'Approved' : 'Approve <kbd>A</kbd>';
+  byId('park').hidden = locked;
+  byId('skip').hidden = locked;
+  byId('approve').hidden = locked && state !== 'Failed';
+  if (state === 'Failed') {
+    byId('approve').textContent = 'Retry simulation';
+    byId('approve').disabled = busy;
+  }
+}
+
+function render(fill = true) {
+  renderQueue();
+  renderStatus();
+  renderEditor(fill);
+}
+
+function selectDraft(draft) {
+  selected = draft;
+  panelOpen = true;
+  render();
+  if (matchMedia('(max-width: 850px)').matches) byId('close').focus();
+}
+
+function mark(state) {
+  if (busy || !selected || terminal.includes(selected.state)) return;
+  if (state === 'Approved' && !canApprove(selected)) {
+    byId('feedback').textContent = 'Check the address, subject, message, and sources before approving.';
+    return;
+  }
+  selected.state = state;
+  if (state === 'Parked' && !byId('parked').checked) {
+    selected = visibleDrafts()[0];
+    panelOpen = false;
+  }
+  render();
+}
+
+async function sendBatch(batch) {
+  if (busy || !batch.length) return;
+  busy = true;
+  submitted = batch.length;
+  completed = 0;
+  const scenario = byId('scenario').value;
+  for (const draft of batch) {
+    draft.attempts += 1;
+    draft.state = 'Sending';
+  }
+  render();
+  byId('send').classList.remove('burst');
+  requestAnimationFrame(() => byId('send').classList.add('burst'));
+  await Promise.all(batch.map(async (draft, index) => {
+    await new Promise((resolve) => setTimeout(resolve, 720 + index * 210));
+    draft.state = demoOutcome(scenario, index, draft.attempts);
+    completed += 1;
+    receipt = true;
+    render();
+  }));
+  busy = false;
+  render();
+}
+
+for (const field of fields) {
+  byId(field).addEventListener('input', (event) => {
+    editDraft(selected, field, event.target.value);
+    render(false);
+  });
+}
+byId('approve').addEventListener('click', () => {
+  if (selected?.state === 'Failed') void sendBatch([selected]);
+  else mark('Approved');
+});
+byId('park').addEventListener('click', () => mark('Parked'));
+byId('skip').addEventListener('click', () => mark('Skipped'));
+byId('parked').addEventListener('change', () => {
+  if (!visibleDrafts().includes(selected)) selected = visibleDrafts()[0];
+  render();
+});
+byId('close').addEventListener('click', () => {
+  panelOpen = false;
+  renderEditor(false);
+  byId('rows').querySelector('[aria-pressed="true"]')?.focus();
+});
+byId('rows').addEventListener('keydown', (event) => {
+  const visible = visibleDrafts();
+  const direction = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+  if (direction && visible.length) {
+    event.preventDefault();
+    const current = visible.findIndex((draft) => String(draft.id) === event.target.dataset.id);
+    selected = visible[Math.max(0, Math.min(current + direction, visible.length - 1))];
+    render();
+    byId('rows').querySelector('[aria-pressed="true"]')?.focus();
+  } else if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+    const state = { a: 'Approved', p: 'Parked', s: 'Skipped' }[event.key.toLowerCase()];
+    if (state) {
+      event.preventDefault();
+      mark(state);
+    }
+  }
+});
+byId('send').addEventListener('click', () => void sendBatch(drafts.filter((draft) => draft.state === 'Approved' && canApprove(draft))));
+byId('reset').addEventListener('click', () => {
+  drafts = makeDrafts();
+  [selected] = drafts;
+  receipt = false;
+  panelOpen = false;
+  byId('parked').checked = false;
+  render();
+});
+render();
