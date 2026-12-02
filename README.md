@@ -35,3 +35,46 @@ on the next launch. **Load sample batch** replaces the saved batch and receipt.
 Every send is simulated. The sample names and organizations are fictional.
 
 Run the storage tests with `cargo test --locked --manifest-path src-tauri/Cargo.toml`.
+
+## Import drafts from Codex
+
+Close the app before switching batches so all local edits are saved. From the
+project folder, run:
+
+```sh
+npm run outreach -- import --file /path/to/batch.json
+npm run outreach -- status
+npm start
+```
+
+Supply one to ten drafts. Use stable lead IDs from your research source and a
+unique batch ID. The first import replaces the sample demo. Each subsequent
+import archives the previous imported batch, including its edits and receipt.
+Repeating a batch ID leaves saved work unchanged. Use
+`npm run outreach -- reopen --batch nyc-professors-1` to restore an archived one.
+
+```json
+{
+  "schema_version": 1,
+  "batch_id": "nyc-professors-1",
+  "campaign_id": "nyc-professors",
+  "drafts": [
+    {
+      "lead_id": "example-lead",
+      "name": "Example Recipient",
+      "organization": "Example Lab",
+      "to": "recipient@example.org",
+      "subject": "Summer 2027 research inquiry",
+      "body": "Hi,\n\nI read about your mapping project and would like to learn more.",
+      "contact": "https://example.org/contact",
+      "source": "https://example.org/project"
+    }
+  ]
+}
+```
+
+The importer reports invalid rows and leaves the database unchanged if any row
+fails validation. Within a campaign, a lead ID or recipient address can belong
+to only one batch. Use `status` to check active and archived lead states before
+drafting another batch. `status` prints recipient addresses, so treat its output
+as local outreach data.
