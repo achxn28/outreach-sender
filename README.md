@@ -89,3 +89,21 @@ The export includes completed and uncertain outcomes from an active or archived
 import. It marks the entire receipt as `simulation` and contains no Gmail
 message IDs. Simulations created before timestamp support may have a null
 `simulated_at` value. The command does not write to the tracker.
+
+## Check the tracker's outreach history
+
+Before importing, download **Export opportunities** and **Export activities**
+from Tracker Project's settings and run:
+
+```sh
+npm run --silent outreach -- check --file /path/to/batch.json \
+  --opportunities /path/to/opportunities.csv --activities /path/to/activities.csv
+```
+
+Review the JSON results by lead ID. `matched` means the address maps to one
+active opportunity with no outreach found in the supplied exports.
+`contacted` includes the latest recorded initial or follow-up email.
+`review_history` means the opportunity is beyond the research stages without
+a matching email activity. `ambiguous`, `archived`, and `unmatched` need
+manual review before you rely on the match. The check reads the two exports
+locally and reflects the history captured when they were downloaded.
