@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::storage::{Batch, StorageResult, Store};
 
-const HELP: &str = "outreach-sender import --file batch.json\noutreach-sender status\noutreach-sender reopen --batch batch-id";
+const HELP: &str = "outreach-sender import --file batch.json\noutreach-sender status\noutreach-sender reopen --batch batch-id\noutreach-sender receipt --batch batch-id";
 
 pub(crate) fn database_path(identifier: &str) -> StorageResult<PathBuf> {
     let directory = dirs::data_local_dir()
@@ -37,6 +37,20 @@ pub(crate) fn run(args: &[OsString], identifier: &str) -> StorageResult<()> {
                     "active": active.map(|saved| overview(&saved.batch)),
                     "archived": archived.iter().map(overview).collect::<Vec<_>>()
                 }))?
+            );
+        }
+        [command, flag, id] if command == "receipt" && flag == "--batch" => {
+            let id = id.to_str().ok_or("Batch ID must be UTF-8.")?;
+            let (active, archived) = Store::open(&database_path(identifier)?)?.batches()?;
+            let batch = active
+                .iter()
+                .map(|saved| &saved.batch)
+                .chain(archived.iter())
+                .find(|batch| batch.batch_id.as_deref() == Some(id))
+                .ok_or("No batch with that ID.")?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&crate::receipt::rehearsal(batch)?)?
             );
         }
         [command, flag, id] if command == "reopen" && flag == "--batch" => {

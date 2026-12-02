@@ -6,6 +6,7 @@ use tauri_plugin_opener::OpenerExt;
 
 mod cli;
 mod import;
+mod receipt;
 mod storage;
 
 struct DatabasePath(std::path::PathBuf);
