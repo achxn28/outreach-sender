@@ -41,7 +41,7 @@ pub struct Batch {
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct SavedBatch {
-    revision: u64,
+    revision: i64,
     batch: Batch,
 }
 
@@ -66,7 +66,7 @@ impl Store {
             .query_row(
                 "SELECT revision, payload FROM active_batch WHERE id = 1",
                 [],
-                |row| Ok((row.get::<_, u64>(0)?, row.get::<_, String>(1)?)),
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
             )
             .optional()?;
         row.map(|(revision, payload)| {
@@ -78,7 +78,7 @@ impl Store {
         .transpose()
     }
 
-    pub fn save(&self, revision: u64, batch: &Batch) -> StorageResult<u64> {
+    pub fn save(&self, revision: i64, batch: &Batch) -> StorageResult<i64> {
         let payload = serde_json::to_string(batch)?;
         let changed = if revision == 0 {
             self.0.execute(

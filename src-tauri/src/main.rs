@@ -18,9 +18,9 @@ fn load_batch(path: tauri::State<'_, DatabasePath>) -> Result<Option<storage::Sa
 #[tauri::command]
 fn save_batch(
     path: tauri::State<'_, DatabasePath>,
-    revision: u64,
+    revision: i64,
     batch: storage::Batch,
-) -> Result<u64, String> {
+) -> Result<i64, String> {
     storage::Store::open(&path.0)
         .and_then(|store| store.save(revision, &batch))
         .map_err(|error| error.to_string())
