@@ -88,16 +88,21 @@ async fn run(app: AppHandle, operation: Operation) -> Result<AccountStatus, Stri
             Operation::Connect => connect(&app),
             Operation::Verify => verify(&app),
             Operation::TestSend(expected_email) => {
-                let client = oauth::DesktopClient::read(&config_path(&app)?)?;
+                let config_path = config_path(&app)?;
+                let client = oauth::DesktopClient::read(&config_path)?;
                 let account = credentials::read(&app.config().identifier)?
                     .ok_or("Connect Gmail before sending a test email.")?;
                 if account.email != expected_email {
                     return Err("The saved Gmail account changed. Reopen account settings.".into());
                 }
                 let (session, access) = client.verified_session(&account)?;
-                let mut status = status(&app)?;
-                status.test_message_id = Some(test_mail::send(&session, &access, &account.email)?);
-                Ok(status)
+                let message_id = test_mail::send(&session, &access, &account.email)?;
+                Ok(AccountStatus {
+                    config_path,
+                    configured: true,
+                    email: Some(account.email),
+                    test_message_id: Some(message_id),
+                })
             }
             Operation::Forget => {
                 credentials::forget(&app.config().identifier)?;
