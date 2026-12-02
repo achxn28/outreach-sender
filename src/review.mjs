@@ -83,6 +83,7 @@ function renderStatus() {
   byId('scenario').disabled = busy;
   byId('reset').hidden = !receipt || busy || !!batchIdentity.batch_id;
   byId('reset').disabled = !!saveError;
+  byId('reload-batch').disabled = busy || writes > 0;
   const storageStatus = writes ? 'Saving locally…' : saveError
     ? `Storage error: ${saveError}` : ready ? 'Saved locally' : 'Loading drafts…';
   byId('storage-status').textContent = storageStatus;
@@ -231,6 +232,10 @@ byId('rows').addEventListener('keydown', (event) => {
   }
 });
 byId('send').addEventListener('click', () => void sendBatch(drafts.filter((draft) => draft.state === 'Approved' && canApprove(draft))));
+byId('reload-batch').addEventListener('click', () => {
+  if (saveError && ready && !window.confirm('Discard changes that could not be saved and reload the saved batch?')) return;
+  window.location.reload();
+});
 byId('reset').addEventListener('click', () => {
   drafts = makeDrafts();
   [selected] = drafts;

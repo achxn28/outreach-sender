@@ -38,14 +38,14 @@ Run the storage tests with `cargo test --locked --manifest-path src-tauri/Cargo.
 
 ## Import drafts from Codex
 
-Close the app before switching batches so all local edits are saved. From the
-project folder, run:
+Wait for **Saved locally** before switching batches. From the project folder, run:
 
 ```sh
 npm run outreach -- import --file /path/to/batch.json
 npm run outreach -- status
-npm start
 ```
+
+In the running app, click **Reload saved batch**, or run `npm start` if it is closed.
 
 Supply one to ten drafts. Use stable lead IDs from your research source and a
 unique batch ID. The first import replaces the sample demo. Each subsequent
