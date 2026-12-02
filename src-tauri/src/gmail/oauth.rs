@@ -248,4 +248,33 @@ mod tests {
         assert!(!url.as_str().contains("test-secret"));
         assert_ne!(random_token().unwrap(), random_token().unwrap());
     }
+
+    #[test]
+    fn accepts_only_desktop_clients_and_granted_send_scope() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("gmail-oauth-client.json");
+        let config = serde_json::json!({
+            "installed": {"client_id": "test.apps.googleusercontent.com", "client_secret": "test-secret"}
+        });
+        std::fs::write(&path, config.to_string()).unwrap();
+        assert!(DesktopClient::read(&path).is_ok());
+        std::fs::write(
+            &path,
+            serde_json::json!({"web": config["installed"]}).to_string(),
+        )
+        .unwrap();
+        assert!(DesktopClient::read(&path).is_err());
+
+        let mut response = TokenResponse {
+            access_token: "test-token".into(),
+            refresh_token: None,
+            scope: None,
+        };
+        assert!(response.require_send_scope(true).is_err());
+        assert!(response.require_send_scope(false).is_ok());
+        response.scope = Some("openid email".into());
+        assert!(response.require_send_scope(false).is_err());
+        response.scope = Some(format!("openid email {SEND_SCOPE}"));
+        assert!(response.require_send_scope(true).is_ok());
+    }
 }
