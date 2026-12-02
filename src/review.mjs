@@ -1,15 +1,36 @@
+import { createBatchStorage } from './batch-storage.mjs';
 import { makeDrafts, getOpener, canApprove, editDraft, demoOutcome } from './drafts.mjs';
 
 const byId = (id) => document.getElementById(id);
 const fields = ['to', 'subject', 'body'];
 const terminal = ['Sending', 'Sent', 'Failed', 'Needs check'];
 const trimmed = (state) => state.toLowerCase().replace(' ', '-');
-let drafts = makeDrafts();
-let selected = drafts[0];
+const storage = createBatchStorage((command, args) => window.__TAURI__.core.invoke(command, args));
+let drafts = [];
+let selected;
+let ready = false;
+let saveError = '';
+let writes = 0;
 let busy = false;
 let receipt = false;
 let completed = 0;
 let submitted = 0;
+
+async function persist() {
+  writes += 1;
+  renderStatus();
+  try {
+    await storage.save({ drafts, receipt });
+    saveError = '';
+    return true;
+  } catch (error) {
+    saveError = String(error);
+    return false;
+  } finally {
+    writes -= 1;
+    renderStatus();
+  }
+}
 
 function visibleDrafts() {
   return drafts.filter((draft) => draft.state !== 'Parked' || byId('parked').checked);
@@ -39,23 +60,27 @@ function renderQueue() {
     rows.replaceChildren(...next);
   }
   if (focused) (rows.querySelector(`[data-id="${focused}"]`) || rows.querySelector('[tabindex="0"]'))?.focus();
-  if (!visible.length) rows.textContent = 'No visible drafts. Show parked to review them.';
+  if (ready && !visible.length) rows.textContent = 'No visible drafts. Show parked to review them.';
 }
 
 function renderStatus() {
   const approved = drafts.filter((draft) => draft.state === 'Approved').length;
   const count = (state) => drafts.filter((draft) => draft.state === state).length;
   byId('heading').textContent = receipt ? 'Batch receipt' : 'Review batch';
-  byId('progress').textContent = `10 drafts · ${count('Parked')} parked`;
+  byId('progress').textContent = `${drafts.length} drafts · ${count('Parked')} parked`;
   byId('total').textContent = busy
     ? `${completed} of ${submitted} results received`
     : receipt
     ? `${count('Sent')} sent · ${count('Failed')} failed · ${count('Needs check')} need checking`
-    : `${approved} approved of 10 drafts`;
+    : `${approved} approved of ${drafts.length} drafts`;
   byId('send').textContent = busy ? `Sending ${completed} of ${submitted}` : `Send ${approved} approved`;
-  byId('send').disabled = busy || !approved;
+  byId('send').disabled = !ready || busy || !!saveError || !approved;
   byId('scenario').disabled = busy;
   byId('reset').hidden = !receipt || busy;
+  byId('reset').disabled = !!saveError;
+  byId('storage-status').textContent = writes ? 'Saving locally…' : saveError
+    ? `Storage error: ${saveError}` : ready ? 'Saved locally' : 'Loading drafts…';
+  byId('retry-save').hidden = !ready || !saveError || !!writes;
 }
 
 function renderEditor(fill) {
@@ -83,7 +108,7 @@ function renderEditor(fill) {
   byId('approve').hidden = locked && state !== 'Failed';
   if (state === 'Failed') {
     byId('approve').textContent = 'Retry simulation';
-    byId('approve').disabled = busy;
+    byId('approve').disabled = busy || !!saveError;
   }
 }
 
@@ -109,6 +134,7 @@ function mark(state) {
   }
   byId('queue-feedback').textContent = '';
   selected.state = state;
+  void persist();
   if (state === 'Parked' && !byId('parked').checked) {
     selected = visibleDrafts()[0];
     byId('editor').close();
@@ -146,6 +172,7 @@ async function sendBatch(batch) {
 for (const field of fields) {
   byId(field).addEventListener('input', (event) => {
     editDraft(selected, field, event.target.value);
+    void persist();
     render(false);
   });
 }
@@ -189,5 +216,26 @@ byId('reset').addEventListener('click', () => {
   receipt = false;
   byId('parked').checked = false;
   render();
+  void persist();
 });
+byId('retry-save').addEventListener('click', async () => {
+  await persist();
+  renderEditor(false);
+});
+
+async function restoreBatch() {
+  try {
+    const saved = await storage.load();
+    drafts = saved?.drafts ?? makeDrafts();
+    receipt = saved?.receipt ?? false;
+    selected = visibleDrafts()[0];
+    ready = true;
+    render();
+    if (!saved) await persist();
+  } catch (error) {
+    saveError = String(error);
+    renderStatus();
+  }
+}
 render();
+void restoreBatch();

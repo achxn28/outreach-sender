@@ -158,3 +158,5 @@ footer code { color: var(--muted); font-size: .78rem; }
   .send-tools, footer { gap: 8px; }
   .send { min-width: 125px; padding-inline: 8px; }
 }
+
+.storage { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; color: var(--muted); font-size: .75rem; }
