@@ -4,8 +4,7 @@
   "private": true,
   "main": "main.cjs",
   "scripts": {
-    "start": "electron .",
-    "test": "node --test"
+    "start": "electron ."
   },
   "devDependencies": {
     "electron": "^45.5.0"
