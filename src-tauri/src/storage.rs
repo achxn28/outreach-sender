@@ -317,4 +317,27 @@ mod tests {
         assert_eq!(store.load()?.unwrap().batch, reviewed);
         Ok(())
     }
+
+    #[test]
+    fn exports_only_simulated_outcomes() -> StorageResult<()> {
+        let mut saved = batch(DraftState::Sent);
+        saved.batch_id = Some("first".into());
+        saved.campaign_id = Some("professor".into());
+        saved.drafts[0].lead_id = Some("lead-a".into());
+        saved.drafts[0].simulated_at = Some("2026-12-02T15:00:00.000Z".into());
+        saved
+            .drafts
+            .push(batch(DraftState::Parked).drafts.remove(0));
+        let exported = crate::receipt::rehearsal(&saved)?;
+        assert_eq!(exported["mode"], "simulation");
+        assert_eq!(exported["outcomes"].as_array().unwrap().len(), 1);
+        assert_eq!(exported["outcomes"][0]["lead_id"], "lead-a");
+        assert_eq!(
+            exported["outcomes"][0]["simulated_at"],
+            "2026-12-02T15:00:00.000Z"
+        );
+        saved.drafts[1].state = DraftState::Sending;
+        assert!(crate::receipt::rehearsal(&saved).is_err());
+        Ok(())
+    }
 }
