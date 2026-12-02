@@ -3,25 +3,27 @@ use std::path::Path;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-type StorageResult<T> = Result<T, Box<dyn std::error::Error>>;
+pub(crate) type StorageResult<T> = Result<T, Box<dyn std::error::Error>>;
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Draft {
-    id: u32,
-    name: String,
-    organization: String,
-    campaign: String,
-    to: String,
-    subject: String,
-    body: String,
-    contact: String,
-    source: String,
-    state: DraftState,
-    attempts: u32,
+    pub(crate) id: u32,
+    pub(crate) name: String,
+    pub(crate) organization: String,
+    pub(crate) campaign: String,
+    pub(crate) to: String,
+    pub(crate) subject: String,
+    pub(crate) body: String,
+    pub(crate) contact: String,
+    pub(crate) source: String,
+    pub(crate) state: DraftState,
+    pub(crate) attempts: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) lead_id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
-enum DraftState {
+pub(crate) enum DraftState {
     Review,
     Approved,
     Parked,
@@ -35,14 +37,18 @@ enum DraftState {
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Batch {
-    drafts: Vec<Draft>,
-    receipt: bool,
+    pub(crate) drafts: Vec<Draft>,
+    pub(crate) receipt: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) batch_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) campaign_id: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct SavedBatch {
-    revision: i64,
-    batch: Batch,
+    pub(crate) revision: i64,
+    pub(crate) batch: Batch,
 }
 
 pub struct Store(Connection);
@@ -108,6 +114,8 @@ mod tests {
     fn batch(state: DraftState) -> Batch {
         Batch {
             receipt: matches!(state, DraftState::Sent),
+            batch_id: None,
+            campaign_id: None,
             drafts: vec![Draft {
                 id: 1,
                 name: "Sample recipient".into(),
@@ -120,6 +128,7 @@ mod tests {
                 source: "https://example.org/".into(),
                 state,
                 attempts: 1,
+                lead_id: None,
             }],
         }
     }

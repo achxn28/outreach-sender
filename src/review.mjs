@@ -8,6 +8,7 @@ const trimmed = (state) => state.toLowerCase().replace(' ', '-');
 const storage = createBatchStorage((command, args) => window.__TAURI__.core.invoke(command, args));
 let drafts = [];
 let selected;
+let batchIdentity = {};
 let ready = false;
 let saveError = '';
 let writes = 0;
@@ -20,7 +21,7 @@ async function persist() {
   writes += 1;
   renderStatus();
   try {
-    await storage.save({ drafts, receipt });
+    await storage.save({ ...batchIdentity, drafts, receipt });
     saveError = '';
     return true;
   } catch (error) {
@@ -76,7 +77,7 @@ function renderStatus() {
   byId('send').textContent = busy ? `Sending ${completed} of ${submitted}` : `Send ${approved} approved`;
   byId('send').disabled = !ready || busy || !!saveError || !approved;
   byId('scenario').disabled = busy;
-  byId('reset').hidden = !receipt || busy;
+  byId('reset').hidden = !receipt || busy || !!batchIdentity.batch_id;
   byId('reset').disabled = !!saveError;
   const storageStatus = writes ? 'Saving locally…' : saveError
     ? `Storage error: ${saveError}` : ready ? 'Saved locally' : 'Loading drafts…';
@@ -243,6 +244,8 @@ for (const id of ['retry-save', 'retry-editor-save']) {
 async function restoreBatch() {
   try {
     const saved = await storage.load();
+    const { batch_id, campaign_id } = saved ?? {};
+    batchIdentity = { batch_id, campaign_id };
     drafts = saved?.drafts ?? makeDrafts();
     receipt = saved?.receipt ?? false;
     const interrupted = drafts.filter((draft) => draft.state === 'Sending');
