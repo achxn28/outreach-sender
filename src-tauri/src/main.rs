@@ -37,7 +37,7 @@ fn open_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         .background_color(tauri::webview::Color(24, 24, 23, 255))
         .on_navigation(|url| url.scheme() == "tauri" && url.host_str() == Some("localhost"))
         .on_new_window(move |url, _| {
-            if url.as_str() == "https://example.org/" {
+            if import::valid_source(url.as_str()) {
                 let _ = handle.opener().open_url(url.as_str(), None::<&str>);
             }
             NewWindowResponse::Deny

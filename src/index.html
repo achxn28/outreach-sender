@@ -15,7 +15,7 @@
   </header>
   <main>
     <section class="overview">
-      <div><p class="eyebrow">Summer 2027 / Professors + startups</p><h1 id="heading">Review batch</h1></div>
+      <div><p class="eyebrow" id="batch-label">Summer 2027 / Professors + startups</p><h1 id="heading">Review batch</h1></div>
       <button id="reset" hidden>Load sample batch</button>
     </section>
     <div>
@@ -36,7 +36,7 @@
         <label>To<input id="to" type="email" spellcheck="false"></label>
         <label>Subject<input id="subject" type="text"></label>
         <label>Message<textarea id="body" rows="8"></textarea></label>
-        <details><summary>Source evidence <span>Sample links</span></summary><div class="sources"><a id="contact" target="_blank" rel="noopener">Contact address</a><a id="source" target="_blank" rel="noopener">Personalized opener</a></div></details>
+        <details><summary>Source evidence <span id="evidence-type">Sample links</span></summary><div class="sources"><a id="contact" target="_blank" rel="noopener">Contact address</a><a id="source" target="_blank" rel="noopener">Personalized opener</a></div></details>
         <p id="feedback" role="status"></p>
         <div class="storage"><span id="editor-storage-status" role="status"></span><button id="retry-editor-save" hidden>Retry save</button></div>
         <div class="actions">

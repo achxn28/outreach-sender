@@ -68,6 +68,10 @@ function renderStatus() {
   const approved = drafts.filter((draft) => draft.state === 'Approved').length;
   const count = (state) => drafts.filter((draft) => draft.state === state).length;
   byId('heading').textContent = receipt ? 'Batch receipt' : 'Review batch';
+  byId('batch-label').textContent = batchIdentity.batch_id
+    ? `${batchIdentity.campaign_id} / ${batchIdentity.batch_id}`
+    : 'Summer 2027 / Professors + startups';
+  byId('evidence-type').hidden = !!batchIdentity.batch_id;
   byId('progress').textContent = `${drafts.length} drafts · ${count('Parked')} parked`;
   byId('total').textContent = busy
     ? `${completed} of ${submitted} results received`
