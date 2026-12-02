@@ -13,8 +13,10 @@ npm start
 ```
 
 The app opens with seven sample professor drafts and three sample startup
-drafts. Select a row to edit it and inspect its sample evidence. With the queue
-focused, use the arrow keys to move and A, P, or S to approve, park, or skip.
+drafts in a card grid. Turn on **Show full messages** to read the entire batch
+in place. Open a card to edit the draft and inspect its sample evidence. With
+the grid focused, use the arrow keys to move and A, P, or S to approve, park,
+or skip.
 
 Choose **Mixed results** and approve at least three drafts to see Sent, Failed,
 and Needs check. Open the failed row to retry it. Choose **All successful** to
