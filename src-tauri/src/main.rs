@@ -4,6 +4,28 @@ use tauri::webview::NewWindowResponse;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
+mod storage;
+
+struct DatabasePath(std::path::PathBuf);
+
+#[tauri::command]
+fn load_batch(path: tauri::State<'_, DatabasePath>) -> Result<Option<storage::SavedBatch>, String> {
+    storage::Store::open(&path.0)
+        .and_then(|store| store.load())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn save_batch(
+    path: tauri::State<'_, DatabasePath>,
+    revision: u64,
+    batch: storage::Batch,
+) -> Result<u64, String> {
+    storage::Store::open(&path.0)
+        .and_then(|store| store.save(revision, &batch))
+        .map_err(|error| error.to_string())
+}
+
 fn open_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let handle = app.clone();
     WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -25,7 +47,11 @@ fn open_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![load_batch, save_batch])
         .setup(|app| {
+            let directory = app.path().app_local_data_dir()?;
+            std::fs::create_dir_all(&directory)?;
+            app.manage(DatabasePath(directory.join("outreach.sqlite3")));
             open_window(app.handle())?;
             Ok(())
         })
