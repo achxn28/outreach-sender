@@ -20,8 +20,9 @@ function renderQueue() {
   const rows = byId('rows');
   const focused = document.activeElement?.dataset.id;
   const visible = visibleDrafts();
-  rows.replaceChildren(...visible.map((draft) => {
-    const row = byId('row-template').content.firstElementChild.cloneNode(true);
+  const existing = new Map([...rows.querySelectorAll('.row')].map((row) => [row.dataset.id, row]));
+  const next = visible.map((draft) => {
+    const row = existing.get(String(draft.id)) ?? byId('row-template').content.firstElementChild.cloneNode(true);
     row.dataset.id = draft.id;
     row.dataset.state = trimmed(draft.state);
     row.setAttribute('aria-pressed', String(draft === selected));
@@ -31,9 +32,12 @@ function renderQueue() {
     row.querySelector('.preview strong').textContent = draft.subject;
     row.querySelector('.preview small').textContent = getOpener(draft.body);
     row.querySelector('.state').textContent = draft.state;
-    row.addEventListener('click', () => selectDraft(draft));
+    row.onclick = () => selectDraft(draft);
     return row;
-  }));
+  });
+  if (next.length !== rows.children.length || next.some((row, index) => row !== rows.children[index])) {
+    rows.replaceChildren(...next);
+  }
   if (focused) (rows.querySelector(`[data-id="${focused}"]`) || rows.querySelector('[tabindex="0"]'))?.focus();
   if (!visible.length) rows.textContent = 'No visible drafts. Show parked to review them.';
 }
