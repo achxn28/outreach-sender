@@ -100,3 +100,62 @@ impl Store {
         Ok(revision + 1)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn batch(state: DraftState) -> Batch {
+        Batch {
+            receipt: matches!(state, DraftState::Sent),
+            drafts: vec![Draft {
+                id: 1,
+                name: "Sample recipient".into(),
+                organization: "Sample organization".into(),
+                campaign: "Professor".into(),
+                to: "sample@example.org".into(),
+                subject: "Edited subject".into(),
+                body: "Edited body".into(),
+                contact: "https://example.org/".into(),
+                source: "https://example.org/".into(),
+                state,
+                attempts: 1,
+            }],
+        }
+    }
+
+    #[test]
+    fn restores_edits_and_receipt_after_reopening() -> StorageResult<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("outreach.sqlite3");
+        let store = Store::open(&path)?;
+        assert_eq!(store.load()?, None);
+
+        let reviewed = batch(DraftState::Approved);
+        assert_eq!(store.save(0, &reviewed)?, 1);
+        drop(store);
+        let store = Store::open(&path)?;
+        assert_eq!(store.load()?.unwrap().batch, reviewed);
+
+        let sent = batch(DraftState::Sent);
+        assert_eq!(store.save(1, &sent)?, 2);
+        drop(store);
+        assert_eq!(Store::open(&path)?.load()?.unwrap().batch, sent);
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_stale_writes() -> StorageResult<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("outreach.sqlite3");
+        let active = Store::open(&path)?;
+        let stale = Store::open(&path)?;
+        let parked = batch(DraftState::Parked);
+        active.save(0, &parked)?;
+        assert!(stale.save(0, &batch(DraftState::Skipped)).is_err());
+        active.save(1, &parked)?;
+        assert!(stale.save(1, &batch(DraftState::Skipped)).is_err());
+        assert_eq!(active.load()?.unwrap().batch, parked);
+        Ok(())
+    }
+}
