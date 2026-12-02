@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 
 pub(crate) type StorageResult<T> = Result<T, Box<dyn std::error::Error>>;
@@ -61,14 +61,21 @@ impl Store {
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 revision INTEGER NOT NULL,
                 payload TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS archived_batches (
+                batch_id TEXT PRIMARY KEY,
+                payload TEXT NOT NULL
             );",
         )?;
         Ok(Self(connection))
     }
 
     pub fn load(&self) -> StorageResult<Option<SavedBatch>> {
-        let row = self
-            .0
+        Self::load_batch(&self.0)
+    }
+
+    fn load_batch(connection: &Connection) -> StorageResult<Option<SavedBatch>> {
+        let row = connection
             .query_row(
                 "SELECT revision, payload FROM active_batch WHERE id = 1",
                 [],
@@ -85,15 +92,19 @@ impl Store {
     }
 
     pub fn save(&self, revision: i64, batch: &Batch) -> StorageResult<i64> {
+        Self::write_batch(&self.0, revision, batch)
+    }
+
+    fn write_batch(connection: &Connection, revision: i64, batch: &Batch) -> StorageResult<i64> {
         let payload = serde_json::to_string(batch)?;
         let changed = if revision == 0 {
-            self.0.execute(
+            connection.execute(
                 "INSERT INTO active_batch (id, revision, payload) VALUES (1, 1, ?1)
                  ON CONFLICT(id) DO NOTHING",
                 [payload],
             )?
         } else {
-            self.0.execute(
+            connection.execute(
                 "UPDATE active_batch SET revision = revision + 1, payload = ?1
                  WHERE id = 1 AND revision = ?2",
                 params![payload, revision],
@@ -104,6 +115,113 @@ impl Store {
             return Err("This batch changed in another window. Reopen the app to load it.".into());
         }
         Ok(revision + 1)
+    }
+
+    fn archived(connection: &Connection) -> StorageResult<Vec<Batch>> {
+        let mut statement =
+            connection.prepare("SELECT payload FROM archived_batches ORDER BY batch_id")?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect()
+    }
+
+    pub(crate) fn batches(&mut self) -> StorageResult<(Option<SavedBatch>, Vec<Batch>)> {
+        let tx = self.0.transaction()?;
+        Ok((Self::load_batch(&tx)?, Self::archived(&tx)?))
+    }
+
+    pub(crate) fn import(&mut self, incoming: &Batch) -> StorageResult<bool> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let active = Self::load_batch(&tx)?;
+        let archived = Self::archived(&tx)?;
+        let existing = active
+            .iter()
+            .map(|saved| &saved.batch)
+            .chain(archived.iter());
+        if existing
+            .clone()
+            .any(|batch| batch.batch_id == incoming.batch_id)
+        {
+            return Ok(false);
+        }
+        for batch in existing.filter(|batch| batch.campaign_id == incoming.campaign_id) {
+            for draft in &incoming.drafts {
+                if batch.drafts.iter().any(|old| {
+                    old.state != DraftState::Skipped
+                        && (old.lead_id == draft.lead_id || old.to.eq_ignore_ascii_case(&draft.to))
+                }) {
+                    return Err(format!(
+                        "Lead {} is already in batch {} for this campaign.",
+                        draft.lead_id.as_deref().unwrap_or_default(),
+                        batch.batch_id.as_deref().unwrap_or_default()
+                    )
+                    .into());
+                }
+            }
+        }
+        Self::activate(&tx, active, incoming)?;
+        tx.commit()?;
+        Ok(true)
+    }
+
+    pub(crate) fn reopen(&mut self, batch_id: &str) -> StorageResult<bool> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let active = Self::load_batch(&tx)?;
+        if active
+            .as_ref()
+            .and_then(|saved| saved.batch.batch_id.as_deref())
+            == Some(batch_id)
+        {
+            return Ok(false);
+        }
+        let payload: String = tx
+            .query_row(
+                "SELECT payload FROM archived_batches WHERE batch_id = ?1",
+                [batch_id],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or("No archived batch with that ID.")?;
+        let batch: Batch = serde_json::from_str(&payload)?;
+        Self::activate(&tx, active, &batch)?;
+        tx.execute(
+            "DELETE FROM archived_batches WHERE batch_id = ?1",
+            [batch_id],
+        )?;
+        tx.commit()?;
+        Ok(true)
+    }
+
+    fn activate(
+        connection: &Connection,
+        active: Option<SavedBatch>,
+        incoming: &Batch,
+    ) -> StorageResult<()> {
+        if let Some(active) = active.as_ref() {
+            if active
+                .batch
+                .drafts
+                .iter()
+                .any(|draft| draft.state == DraftState::Sending)
+            {
+                return Err("Open the app to finish or recover the current simulation before switching batches.".into());
+            }
+            if let Some(batch_id) = active.batch.batch_id.as_ref() {
+                connection.execute(
+                    "INSERT INTO archived_batches (batch_id, payload) VALUES (?1, ?2)",
+                    params![batch_id, serde_json::to_string(&active.batch)?],
+                )?;
+            }
+        }
+        Self::write_batch(
+            connection,
+            active.map_or(0, |saved| saved.revision),
+            incoming,
+        )?;
+        Ok(())
     }
 }
 
