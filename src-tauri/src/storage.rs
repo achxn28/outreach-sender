@@ -20,6 +20,8 @@ pub struct Draft {
     pub(crate) attempts: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) lead_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) simulated_at: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -246,6 +248,7 @@ mod tests {
                 state,
                 attempts: 1,
                 lead_id: None,
+                simulated_at: None,
             }],
         }
     }

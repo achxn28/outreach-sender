@@ -181,6 +181,7 @@ async function sendBatch(batch) {
   await Promise.all(batch.map(async (draft, index) => {
     await new Promise((resolve) => setTimeout(resolve, 720 + index * 210));
     draft.state = demoOutcome(scenario, index, draft.attempts);
+    draft.simulated_at = new Date().toISOString();
     completed += 1;
     render();
     await persist();
@@ -253,7 +254,10 @@ async function restoreBatch() {
     drafts = saved?.drafts ?? makeDrafts();
     receipt = saved?.receipt ?? false;
     const interrupted = drafts.filter((draft) => draft.state === 'Sending');
-    for (const draft of interrupted) draft.state = 'Needs check';
+    for (const draft of interrupted) {
+      draft.state = 'Needs check';
+      draft.simulated_at = undefined;
+    }
     if (interrupted.length) receipt = true;
     selected = visibleDrafts()[0];
     ready = true;
