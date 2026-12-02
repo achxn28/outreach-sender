@@ -74,7 +74,14 @@ h1 { font-size: clamp(1.65rem, 3vw, 2.3rem); font-weight: 640; letter-spacing: -
 [data-state="sent"] .state, [data-state="approved"] .state { color: #a9d1a9; }
 [data-state="failed"] .state { color: #f0aba1; }
 [data-state="needs-check"] .state { color: #dac3ee; }
-.editor { padding: 15px; }
+.editor {
+  width: min(640px, calc(100% - 28px));
+  max-height: calc(100% - 32px);
+  padding: 20px;
+  color: inherit;
+}
+.editor::backdrop { background: #111c; }
+#queue-feedback:not(:empty) { color: var(--muted); margin-bottom: 10px; font-size: .82rem; }
 .editor-top { display: flex; justify-content: space-between; }
 .editor h2 { font-size: 1.35rem; letter-spacing: -.03em; }
 #organization, .editor label, summary, #feedback { color: var(--muted); font-size: .82rem; }
@@ -96,7 +103,7 @@ a { color: #e0d6bf; font-size: .8rem; }
 #feedback:not(:empty) { margin-top: 8px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; font-size: .82rem; }
 kbd { margin-left: 3px; color: var(--muted); }
-#close { display: none; }
+#close { align-self: start; font-size: .75rem; }
 footer { position: sticky; bottom: 0; border-top: 1px solid var(--border); z-index: 1; }
 footer code { color: var(--muted); font-size: .78rem; }
 #total { font-size: .86rem; }

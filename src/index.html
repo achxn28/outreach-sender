@@ -18,7 +18,7 @@
       <div><p class="eyebrow">Summer 2027 / Professors + startups</p><h1 id="heading">Review batch</h1></div>
       <button id="reset" hidden>Load sample batch</button>
     </section>
-    <div class="workspace">
+    <div>
       <section class="queue" aria-label="Draft queue">
         <div class="queue-toolbar">
           <span id="progress"></span>
@@ -27,10 +27,11 @@
             <label class="filter"><input id="parked" type="checkbox"> Show parked</label>
           </div>
         </div>
+        <p id="queue-feedback" role="status"></p>
         <div id="rows"></div>
       </section>
-      <section class="editor" id="editor" aria-labelledby="recipient">
-        <div class="editor-top"><div><p id="campaign" class="eyebrow"></p><h2 id="recipient"></h2><p id="organization"></p></div><button id="close">Close draft</button></div>
+      <dialog class="editor" id="editor" aria-labelledby="recipient">
+        <div class="editor-top"><div><p id="campaign" class="eyebrow"></p><h2 id="recipient"></h2><p id="organization"></p></div><button id="close" autofocus>Close draft</button></div>
         <label>To<input id="to" type="email" spellcheck="false"></label>
         <label>Subject<input id="subject" type="text"></label>
         <label>Message<textarea id="body" rows="8"></textarea></label>
@@ -41,7 +42,7 @@
           <button id="park">Park <kbd>P</kbd></button>
           <button id="skip">Skip <kbd>S</kbd></button>
         </div>
-      </section>
+      </dialog>
     </div>
   </main>
   <footer>
@@ -52,7 +53,7 @@
     </div>
   </footer>
   <template id="row-template">
-    <button class="row"><span class="identity"><strong></strong><small></small></span><span class="state"></span><span class="preview"><strong></strong><small class="opener"></small><small class="full-body"></small></span></button>
+    <button class="row" aria-haspopup="dialog"><span class="identity"><strong></strong><small></small></span><span class="state"></span><span class="preview"><strong></strong><small class="opener"></small><small class="full-body"></small></span></button>
   </template>
 </body>
 </html>

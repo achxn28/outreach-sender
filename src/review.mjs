@@ -10,7 +10,6 @@ let busy = false;
 let receipt = false;
 let completed = 0;
 let submitted = 0;
-let panelOpen = false;
 
 function visibleDrafts() {
   return drafts.filter((draft) => draft.state !== 'Parked' || byId('parked').checked);
@@ -60,9 +59,6 @@ function renderStatus() {
 }
 
 function renderEditor(fill) {
-  const editor = byId('editor');
-  editor.classList.toggle('open', panelOpen);
-  editor.hidden = !selected;
   if (!selected) return;
   const { name, organization, campaign, state } = selected;
   byId('recipient').textContent = name;
@@ -99,21 +95,23 @@ function render(fill = true) {
 
 function selectDraft(draft) {
   selected = draft;
-  panelOpen = true;
+  byId('queue-feedback').textContent = '';
   render();
-  if (matchMedia('(max-width: 850px)').matches) byId('close').focus();
+  byId('editor').showModal();
 }
 
 function mark(state) {
   if (busy || !selected || terminal.includes(selected.state)) return;
   if (state === 'Approved' && !canApprove(selected)) {
-    byId('feedback').textContent = 'Check the address, subject, message, and sources before approving.';
+    const feedback = byId('editor').open ? 'feedback' : 'queue-feedback';
+    byId(feedback).textContent = 'Check the address, subject, message, and sources before approving.';
     return;
   }
+  byId('queue-feedback').textContent = '';
   selected.state = state;
   if (state === 'Parked' && !byId('parked').checked) {
     selected = visibleDrafts()[0];
-    panelOpen = false;
+    byId('editor').close();
   }
   render();
 }
@@ -161,14 +159,15 @@ byId('parked').addEventListener('change', () => {
   if (!visibleDrafts().includes(selected)) selected = visibleDrafts()[0];
   render();
 });
-byId('close').addEventListener('click', () => {
-  panelOpen = false;
-  renderEditor(false);
-  byId('rows').querySelector('[aria-pressed="true"]')?.focus();
+byId('close').addEventListener('click', () => byId('editor').close());
+byId('editor').addEventListener('close', () => {
+  const target = byId('rows').querySelector('[tabindex="0"]') ?? byId('parked');
+  target.focus();
 });
 byId('rows').addEventListener('keydown', (event) => {
   const visible = visibleDrafts();
-  const direction = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+  const columns = getComputedStyle(byId('rows')).gridTemplateColumns.split(' ').length;
+  const direction = { ArrowUp: -columns, ArrowDown: columns, ArrowLeft: -1, ArrowRight: 1 }[event.key];
   if (direction && visible.length) {
     event.preventDefault();
     const current = visible.findIndex((draft) => String(draft.id) === event.target.dataset.id);
@@ -188,7 +187,6 @@ byId('reset').addEventListener('click', () => {
   drafts = makeDrafts();
   [selected] = drafts;
   receipt = false;
-  panelOpen = false;
   byId('parked').checked = false;
   render();
 });
