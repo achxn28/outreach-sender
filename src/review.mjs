@@ -47,7 +47,9 @@ function renderStatus() {
   const count = (state) => drafts.filter((draft) => draft.state === state).length;
   byId('heading').textContent = receipt ? 'Batch receipt' : 'Review batch';
   byId('progress').textContent = `10 drafts · ${count('Parked')} parked`;
-  byId('total').textContent = receipt
+  byId('total').textContent = busy
+    ? `${completed} of ${submitted} results received`
+    : receipt
     ? `${count('Sent')} sent · ${count('Failed')} failed · ${count('Needs check')} need checking`
     : `${approved} approved of 10 drafts`;
   byId('send').textContent = busy ? `Sending ${completed} of ${submitted}` : `Send ${approved} approved`;
@@ -128,11 +130,14 @@ async function sendBatch(batch) {
   render();
   byId('send').classList.remove('burst');
   requestAnimationFrame(() => byId('send').classList.add('burst'));
+  setTimeout(() => {
+    receipt = true;
+    renderStatus();
+  }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500);
   await Promise.all(batch.map(async (draft, index) => {
     await new Promise((resolve) => setTimeout(resolve, 720 + index * 210));
     draft.state = demoOutcome(scenario, index, draft.attempts);
     completed += 1;
-    receipt = true;
     render();
   }));
   busy = false;
