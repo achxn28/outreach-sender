@@ -78,3 +78,14 @@ fails validation. Within a campaign, a lead ID or recipient address can belong
 to only one batch. Use `status` to check active and archived lead states before
 drafting another batch. `status` prints recipient addresses, so treat its output
 as local outreach data.
+
+After a simulation, export its receipt to rehearse the tracker handoff:
+
+```sh
+npm run --silent outreach -- receipt --batch nyc-professors-1 > receipt.json
+```
+
+The export includes completed and uncertain outcomes from an active or archived
+import. It marks the entire receipt as `simulation` and contains no Gmail
+message IDs. Simulations created before timestamp support may have a null
+`simulated_at` value. The command does not write to the tracker.
