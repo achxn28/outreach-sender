@@ -107,3 +107,28 @@ active opportunity with no outreach found in the supplied exports.
 a matching email activity. `ambiguous`, `archived`, and `unmatched` need
 manual review before you rely on the match. The check reads the two exports
 locally and reflects the history captured when they were downloaded.
+
+## Connect Gmail on macOS
+
+The Gmail account panel can connect and verify one account and send one
+explicitly confirmed test email to that same address. The batch review screen
+continues to simulate sends.
+
+1. In Google Cloud, enable the Gmail API, configure the OAuth consent screen,
+   and create an OAuth client of type **Desktop app**. If the app is in Testing,
+   add the Google account you plan to use as a test user.
+2. Download the client JSON and save it at the location shown under **Gmail
+   account**. On macOS the default is
+   `~/Library/Application Support/com.andrewchin.outreach-sender/gmail-oauth-client.json`.
+   Keep the file outside this repository.
+3. Click **Reload setup**, then **Connect Gmail**, and finish consent in your
+   browser. The app stores the refresh token in macOS Keychain.
+4. Use **Verify connection** to check the saved account or **Send myself a real
+   test email** to send a fixed test message to that address. Confirm the address
+   before sending. If the result is uncertain, check Gmail Sent before trying
+   again.
+
+**Forget on this Mac** removes the local Keychain entry. If a Testing-mode
+refresh token expires, use **Reconnect Gmail**.
+
+[Google desktop OAuth setup](https://developers.google.com/identity/protocols/oauth2/native-app)
