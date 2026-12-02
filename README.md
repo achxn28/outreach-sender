@@ -25,5 +25,13 @@ exercise the success path. After a send, **Load sample batch** resets the demo.
 Run `npm run build` to produce a macOS app bundle under
 `src-tauri/target/release/bundle/macos/`.
 
-The prototype uses a Rust/Tauri shell, keeps draft state in memory, and
-simulates every send. The sample names and organizations are fictional.
+The Rust app saves the active batch in SQLite at
+`~/Library/Application Support/com.andrewchin.outreach-sender/outreach.sqlite3`.
+Edits, approvals, parked and skipped drafts, and simulated results survive
+quitting the app. Wait for **Saved locally** before closing after a change.
+If the app closes during a simulation, pending results become **Needs check**
+on the next launch. **Load sample batch** replaces the saved batch and receipt.
+
+Every send is simulated. The sample names and organizations are fictional.
+
+Run the storage tests with `cargo test --locked --manifest-path src-tauri/Cargo.toml`.
