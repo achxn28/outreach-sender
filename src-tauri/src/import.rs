@@ -48,7 +48,10 @@ fn parse(bytes: &[u8]) -> StorageResult<Batch> {
         return Err("Unsupported schema_version. Use 1.".into());
     }
     if !valid_id(&input.batch_id) || !valid_id(&input.campaign_id) {
-        return Err("Batch and campaign IDs must use 1–100 letters, digits, dots, dashes or underscores.".into());
+        return Err(
+            "Batch and campaign IDs must use 1–100 letters, digits, dots, dashes or underscores."
+                .into(),
+        );
     }
     if !(1..=10).contains(&input.drafts.len()) {
         return Err("Include 1–10 drafts.".into());
@@ -68,9 +71,12 @@ fn parse(bytes: &[u8]) -> StorageResult<Batch> {
             if !valid_email(to) {
                 return Err("Provide one valid recipient address.".into());
             }
-            if [&row.name, &row.organization, &row.subject].iter().any(|value| {
-                value.trim().is_empty() || value.chars().any(char::is_control)
-            }) || row.body.trim().is_empty() || row.body.contains('\0') {
+            if [&row.name, &row.organization, &row.subject]
+                .iter()
+                .any(|value| value.trim().is_empty() || value.chars().any(char::is_control))
+                || row.body.trim().is_empty()
+                || row.body.contains('\0')
+            {
                 return Err("Provide a name, organization, subject and body.".into());
             }
             if !valid_source(&row.contact) || !valid_source(&row.source) {
@@ -112,20 +118,31 @@ fn parse(bytes: &[u8]) -> StorageResult<Batch> {
 
 fn valid_id(value: &str) -> bool {
     (1..=100).contains(&value.len())
-        && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
 }
 
 fn valid_email(value: &str) -> bool {
-    let Some((local, domain)) = value.split_once('@') else { return false };
+    let Some((local, domain)) = value.split_once('@') else {
+        return false;
+    };
     !local.is_empty()
         && !domain.contains('@')
-        && domain.split_once('.').is_some_and(|(first, rest)| !first.is_empty() && !rest.is_empty())
-        && !value.chars().any(|ch| ch.is_control() || ch.is_whitespace() || ",;<>".contains(ch))
+        && domain
+            .split_once('.')
+            .is_some_and(|(first, rest)| !first.is_empty() && !rest.is_empty())
+        && !value
+            .chars()
+            .any(|ch| ch.is_control() || ch.is_whitespace() || ",;<>".contains(ch))
 }
 
 pub(crate) fn valid_source(value: &str) -> bool {
     !value.chars().any(char::is_control)
         && Url::parse(value).is_ok_and(|url| {
-            url.scheme() == "https" && url.host_str().is_some() && url.username().is_empty() && url.password().is_none()
+            url.scheme() == "https"
+                && url.host_str().is_some()
+                && url.username().is_empty()
+                && url.password().is_none()
         })
 }

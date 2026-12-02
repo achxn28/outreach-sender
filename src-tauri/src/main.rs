@@ -4,6 +4,8 @@ use tauri::webview::NewWindowResponse;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
+mod cli;
+mod import;
 mod storage;
 
 struct DatabasePath(std::path::PathBuf);
@@ -45,6 +47,16 @@ fn open_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
+    let context = tauri::generate_context!();
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if !args.is_empty() {
+        if let Err(error) = cli::run(&args, &context.config().identifier) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![load_batch, save_batch])
@@ -55,7 +67,7 @@ fn main() {
             open_window(app.handle())?;
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("failed to initialize Outreach Sender")
         .run(|app, event| match event {
             #[cfg(target_os = "macos")]
