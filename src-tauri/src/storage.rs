@@ -148,8 +148,7 @@ impl Store {
         for batch in existing.filter(|batch| batch.campaign_id == incoming.campaign_id) {
             for draft in &incoming.drafts {
                 if batch.drafts.iter().any(|old| {
-                    old.state != DraftState::Skipped
-                        && (old.lead_id == draft.lead_id || old.to.eq_ignore_ascii_case(&draft.to))
+                    old.lead_id == draft.lead_id || old.to.eq_ignore_ascii_case(&draft.to)
                 }) {
                     return Err(format!(
                         "Lead {} is already in batch {} for this campaign.",
