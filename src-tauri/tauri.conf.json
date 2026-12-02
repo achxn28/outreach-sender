@@ -1,0 +1,23 @@
+{
+  "productName": "Outreach Sender",
+  "version": "0.1.0",
+  "identifier": "com.andrewchin.outreach-sender",
+  "build": {
+    "frontendDist": "../src"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "app"
+    ],
+    "icon": [
+      "icons/icon.png"
+    ]
+  }
+}
