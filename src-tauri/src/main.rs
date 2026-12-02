@@ -8,6 +8,7 @@ mod cli;
 mod import;
 mod receipt;
 mod storage;
+mod tracker;
 
 struct DatabasePath(std::path::PathBuf);
 

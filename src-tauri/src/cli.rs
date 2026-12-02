@@ -5,7 +5,7 @@ use serde_json::json;
 
 use crate::storage::{Batch, StorageResult, Store};
 
-const HELP: &str = "outreach-sender import --file batch.json\noutreach-sender status\noutreach-sender reopen --batch batch-id\noutreach-sender receipt --batch batch-id";
+const HELP: &str = "outreach-sender import --file batch.json\noutreach-sender status\noutreach-sender reopen --batch batch-id\noutreach-sender receipt --batch batch-id\noutreach-sender check --file batch.json --opportunities opportunities.csv --activities activities.csv";
 
 pub(crate) fn database_path(identifier: &str) -> StorageResult<PathBuf> {
     let directory = dirs::data_local_dir()
@@ -36,6 +36,25 @@ pub(crate) fn run(args: &[OsString], identifier: &str) -> StorageResult<()> {
                     "schema_version": 1,
                     "active": active.map(|saved| overview(&saved.batch)),
                     "archived": archived.iter().map(overview).collect::<Vec<_>>()
+                }))?
+            );
+        }
+        [command, file_flag, file, opp_flag, opportunities, activity_flag, activities]
+            if command == "check"
+                && file_flag == "--file"
+                && opp_flag == "--opportunities"
+                && activity_flag == "--activities" =>
+        {
+            let batch = crate::import::read(&PathBuf::from(file))?;
+            let leads = crate::tracker::check(
+                &batch,
+                &PathBuf::from(opportunities),
+                &PathBuf::from(activities),
+            )?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&json!({
+                    "schema_version": 1, "batch_id": batch.batch_id, "leads": leads
                 }))?
             );
         }
