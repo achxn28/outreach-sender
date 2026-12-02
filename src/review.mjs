@@ -30,7 +30,8 @@ function renderQueue() {
     row.querySelector('.identity strong').textContent = draft.name;
     row.querySelector('.identity small').textContent = draft.organization;
     row.querySelector('.preview strong').textContent = draft.subject;
-    row.querySelector('.preview small').textContent = getOpener(draft.body);
+    row.querySelector('.opener').textContent = getOpener(draft.body);
+    row.querySelector('.full-body').textContent = draft.body;
     row.querySelector('.state').textContent = draft.state;
     row.onclick = () => selectDraft(draft);
     return row;

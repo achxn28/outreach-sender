@@ -22,7 +22,10 @@
       <section class="queue" aria-label="Draft queue">
         <div class="queue-toolbar">
           <span id="progress"></span>
-          <label class="filter"><input id="parked" type="checkbox"> Show parked</label>
+          <div class="queue-options">
+            <label class="filter"><input id="full-messages" type="checkbox"> Show full messages</label>
+            <label class="filter"><input id="parked" type="checkbox"> Show parked</label>
+          </div>
         </div>
         <div id="rows"></div>
       </section>
@@ -49,7 +52,7 @@
     </div>
   </footer>
   <template id="row-template">
-    <button class="row"><span class="marker" aria-hidden="true"></span><span class="identity"><strong></strong><small></small></span><span class="preview"><strong></strong><small></small></span><span class="state"></span></button>
+    <button class="row"><span class="identity"><strong></strong><small></small></span><span class="state"></span><span class="preview"><strong></strong><small class="opener"></small><small class="full-body"></small></span></button>
   </template>
 </body>
 </html>
