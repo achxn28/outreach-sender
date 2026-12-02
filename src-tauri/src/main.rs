@@ -5,6 +5,7 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
 mod cli;
+mod gmail;
 mod import;
 mod receipt;
 mod storage;
@@ -61,7 +62,15 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![load_batch, save_batch])
+        .manage(gmail::AccountOperation::default())
+        .invoke_handler(tauri::generate_handler![
+            load_batch,
+            save_batch,
+            gmail::gmail_status,
+            gmail::gmail_connect,
+            gmail::gmail_verify,
+            gmail::gmail_forget
+        ])
         .setup(|app| {
             let directory = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&directory)?;
