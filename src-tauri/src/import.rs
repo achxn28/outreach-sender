@@ -170,7 +170,9 @@ mod tests {
                 "subject": "Summer 2027",
                 "body": "Hello,\n\nI read about your sample project.",
                 "contact": "https://example.org/contact",
-                "source": "https://example.org/project"
+                "source": "https://example.org/project",
+                "research_note": "Visible project result",
+                "credential_note": "Feature I built"
             }]
         })
     }
@@ -182,6 +184,15 @@ mod tests {
         assert_eq!(batch.drafts[0].lead_id.as_deref(), Some("lead-a"));
         assert_eq!(batch.drafts[0].state, DraftState::Review);
         assert_eq!(batch.drafts[0].attempts, 0);
+        assert_eq!(
+            batch.drafts[0].research_note.as_deref(),
+            Some("Visible project result")
+        );
+        assert_eq!(
+            batch.drafts[0].credential_note.as_deref(),
+            Some("Feature I built")
+        );
+        assert!(!batch.drafts[0].body.contains("Feature I built"));
     }
 
     #[test]

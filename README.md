@@ -45,7 +45,9 @@ npm run outreach -- import --file /path/to/batch.json
 npm run outreach -- status
 ```
 
-In the running app, click **Reload saved batch**, or run `npm start` if it is closed.
+Return to the running app after import. It loads the new batch when the
+current draft edits are saved and the editor is closed. If the app is closed,
+run `npm start`. **Reload saved batch** is also available.
 
 Supply one to ten drafts. Use stable lead IDs from your research source and a
 unique batch ID. The first import replaces the sample demo. Each subsequent
@@ -67,11 +69,17 @@ Repeating a batch ID leaves saved work unchanged. Use
       "subject": "Summer 2027 research inquiry",
       "body": "Hi,\n\nI read about your mapping project and would like to learn more.",
       "contact": "https://example.org/contact",
-      "source": "https://example.org/project"
+      "source": "https://example.org/project",
+      "research_note": "The mapping project uses low-cost field sensors.",
+      "credential_note": "I built the CSV import preview, including validation and an error summary."
     }
   ]
 }
 ```
+
+The two note fields are optional. Include the source-backed detail and the
+specific personal contribution used in the draft. The editor displays these
+notes separately from the email body.
 
 The importer reports invalid rows and leaves the database unchanged if any row
 fails validation. Within a campaign, a lead ID or recipient address can belong
