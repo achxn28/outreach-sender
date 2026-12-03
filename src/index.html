@@ -40,6 +40,13 @@
         <label>To<input id="to" type="email" spellcheck="false"></label>
         <label>Subject<input id="subject" type="text"></label>
         <label>Message<textarea id="body" rows="8"></textarea></label>
+        <section class="review-notes" aria-label="Internal review notes">
+          <h3>Internal review notes</h3>
+          <dl>
+            <dt>Research detail</dt><dd id="research-note"></dd>
+            <dt>Your contribution</dt><dd id="credential-note"></dd>
+          </dl>
+        </section>
         <details><summary>Source evidence <span id="evidence-type">Sample links</span></summary><div class="sources"><a id="contact" target="_blank" rel="noopener">Contact address</a><a id="source" target="_blank" rel="noopener">Personalized opener</a></div></details>
         <p id="feedback" role="status"></p>
         <div class="storage"><span id="editor-storage-status" role="status"></span><button id="retry-editor-save" hidden>Retry save</button></div>

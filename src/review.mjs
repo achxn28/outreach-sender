@@ -104,6 +104,8 @@ function renderEditor(fill) {
     if (fill) byId(field).value = selected[field];
     byId(field).readOnly = locked;
   }
+  byId('research-note').textContent = selected.research_note?.trim() || 'No research note supplied.';
+  byId('credential-note').textContent = selected.credential_note?.trim() || 'No credential note supplied.';
   for (const field of ['contact', 'source']) byId(field).href = selected[field];
   byId('feedback').textContent = {
     Sending: 'Waiting for the simulated response.',
