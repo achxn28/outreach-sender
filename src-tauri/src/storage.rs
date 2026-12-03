@@ -16,6 +16,10 @@ pub struct Draft {
     pub(crate) body: String,
     pub(crate) contact: String,
     pub(crate) source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) research_note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) credential_note: Option<String>,
     pub(crate) state: DraftState,
     pub(crate) attempts: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -292,6 +296,8 @@ mod tests {
                 source: "https://example.org/".into(),
                 state,
                 attempts: 1,
+                research_note: None,
+                credential_note: None,
                 lead_id: None,
                 simulated_at: None,
             }],

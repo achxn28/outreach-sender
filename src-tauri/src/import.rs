@@ -29,6 +29,8 @@ struct InputDraft {
     body: String,
     contact: String,
     source: String,
+    research_note: Option<String>,
+    credential_note: Option<String>,
 }
 
 pub(crate) fn read(path: &Path) -> StorageResult<Batch> {
@@ -96,6 +98,8 @@ fn parse(bytes: &[u8]) -> StorageResult<Batch> {
                 body: row.body,
                 contact: row.contact,
                 source: row.source,
+                research_note: row.research_note,
+                credential_note: row.credential_note,
                 state: DraftState::Review,
                 attempts: 0,
                 simulated_at: None,
