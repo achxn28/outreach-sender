@@ -3,8 +3,8 @@ export function createBatchStorage(invoke) {
   let pending = Promise.resolve();
 
   return {
-    async load() {
-      const saved = await invoke('load_batch');
+    latest: () => invoke('load_batch'),
+    accept(saved) {
       revision = saved?.revision ?? 0;
       return saved?.batch;
     },

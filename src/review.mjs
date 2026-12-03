@@ -16,6 +16,29 @@ let busy = false;
 let receipt = false;
 let completed = 0;
 let submitted = 0;
+let checkingBatch = false;
+let batchAvailable = false;
+
+async function checkForImportedBatch() {
+  if (!ready || checkingBatch || document.hidden) return;
+  checkingBatch = true;
+  try {
+    const saved = await storage.latest();
+    batchAvailable = !!saved?.batch.batch_id && saved.batch.batch_id !== batchIdentity.batch_id;
+    if (batchAvailable && !busy && !writes && !saveError
+        && document.hasFocus() && !document.querySelector('dialog[open]')) {
+      byId('parked').checked = false;
+      byId('queue-feedback').textContent = '';
+      await restoreBatch(saved);
+      batchAvailable = false;
+    }
+  } catch {
+    // A failed background check leaves the current batch and its edits in place.
+  } finally {
+    checkingBatch = false;
+    renderStatus();
+  }
+}
 
 async function persist() {
   writes += 1;
@@ -30,6 +53,7 @@ async function persist() {
   } finally {
     writes -= 1;
     renderStatus();
+    if (!writes && batchAvailable) void checkForImportedBatch();
   }
 }
 
@@ -86,8 +110,9 @@ function renderStatus() {
   byId('reload-batch').disabled = busy || writes > 0;
   const storageStatus = writes ? 'Saving locally…' : saveError
     ? `Storage error: ${saveError}` : ready ? 'Saved locally' : 'Loading drafts…';
-  byId('storage-status').textContent = storageStatus;
-  byId('editor-storage-status').textContent = storageStatus;
+  const notice = batchAvailable ? ' A newly imported batch is available.' : '';
+  byId('storage-status').textContent = storageStatus + notice;
+  byId('editor-storage-status').textContent = storageStatus + notice;
   for (const id of ['retry-save', 'retry-editor-save']) {
     byId(id).hidden = !ready || !saveError || !!writes;
   }
@@ -198,6 +223,7 @@ async function sendBatch(batch) {
   }));
   busy = false;
   render();
+  if (batchAvailable) void checkForImportedBatch();
 }
 
 for (const field of fields) {
@@ -260,9 +286,9 @@ for (const id of ['retry-save', 'retry-editor-save']) {
   });
 }
 
-async function restoreBatch() {
+async function restoreBatch(snapshot) {
   try {
-    const saved = await storage.load();
+    const saved = storage.accept(snapshot ?? await storage.latest());
     const { batch_id, campaign_id } = saved ?? {};
     batchIdentity = { batch_id, campaign_id };
     drafts = saved?.drafts ?? makeDrafts();
@@ -281,6 +307,10 @@ async function restoreBatch() {
     saveError = String(error);
     renderStatus();
   }
+}
+window.addEventListener('focus', () => void checkForImportedBatch());
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.addEventListener('close', () => void checkForImportedBatch());
 }
 render();
 void restoreBatch();
