@@ -8,9 +8,22 @@ pub(crate) struct Report {
 }
 
 pub(crate) enum Outcome {
-    Accepted(String),
+    Accepted(String, Option<String>),
     Rejected(String),
     Uncertain,
+}
+
+pub(crate) fn wire_id(sender: &str, batch: &str, lead: &str) -> String {
+    let digest = ring::digest::digest(
+        &ring::digest::SHA256,
+        format!("{sender}\0{batch}\0{lead}").as_bytes(),
+    );
+    let hex: String = digest
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    format!("<{hex}@outreach-sender.local>")
 }
 
 impl Store {
@@ -76,6 +89,11 @@ impl Store {
                 params![batch_id, campaign, lead, sender, address],
             )?;
             let attempt = tx.last_insert_rowid();
+            let draft = &saved.batch.drafts[index];
+            tx.execute(
+                "INSERT INTO sent_details (attempt_id, subject, body, message_id) VALUES (?1, ?2, ?3, ?4)",
+                params![attempt, draft.subject, draft.body, wire_id(sender, &batch_id, &lead)],
+            )?;
             saved.batch.receipt = true;
             saved.batch.drafts[index].state = DraftState::NeedsCheck;
             saved.batch.drafts[index].live_result = Some(
@@ -95,7 +113,11 @@ impl Store {
                 .transaction_with_behavior(TransactionBehavior::Immediate)?;
             let draft = &mut saved.batch.drafts[index];
             match outcome {
-                Outcome::Accepted(message_id) => {
+                Outcome::Accepted(message_id, thread_id) => {
+                    tx.execute(
+                        "UPDATE sent_details SET thread_id = ?1 WHERE attempt_id = ?2",
+                        params![thread_id, attempt],
+                    )?;
                     tx.execute(
                         "UPDATE live_attempts SET outcome = 'accepted', gmail_id = ?1,
                          accepted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?2",

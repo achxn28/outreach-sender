@@ -87,6 +87,21 @@ impl Store {
                 outcome TEXT NOT NULL,
                 gmail_id TEXT UNIQUE,
                 accepted_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS sent_details (
+                attempt_id INTEGER PRIMARY KEY,
+                subject TEXT NOT NULL,
+                body TEXT NOT NULL,
+                message_id TEXT NOT NULL,
+                thread_id TEXT
+            );
+            CREATE TABLE IF NOT EXISTS followup_attempts (
+                id INTEGER PRIMARY KEY,
+                initial_id INTEGER NOT NULL,
+                body TEXT NOT NULL,
+                outcome TEXT NOT NULL,
+                gmail_id TEXT UNIQUE,
+                accepted_at TEXT
             );",
         )?;
         Ok(Self(connection))
@@ -458,7 +473,7 @@ mod tests {
         let report = store.send_approved(saved, "sender@example.org", |draft| {
             assert_eq!(draft.state, DraftState::NeedsCheck);
             match draft.id {
-                1 => Outcome::Accepted("gmail-test-id".into()),
+                1 => Outcome::Accepted("gmail-test-id".into(), Some("thread-test-id".into())),
                 2 => Outcome::Uncertain,
                 _ => panic!("Sending should have paused"),
             }

@@ -7,6 +7,8 @@ pub(super) const SEND_URL: &str = "https://gmail.googleapis.com/gmail/v1/users/m
 #[derive(Deserialize)]
 pub(super) struct Accepted {
     pub(super) id: String,
+    #[serde(rename = "threadId")]
+    pub(super) thread_id: Option<String>,
 }
 
 fn message(email: &str) -> Result<String, String> {

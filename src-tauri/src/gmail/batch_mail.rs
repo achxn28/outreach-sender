@@ -11,7 +11,7 @@ use crate::storage::{
     Draft, DraftState, Store,
 };
 
-fn message(sender: &str, draft: &Draft) -> Result<String, String> {
+fn message(sender: &str, draft: &Draft, message_id: String) -> Result<String, String> {
     if draft.subject.trim().is_empty()
         || draft.subject.chars().any(char::is_control)
         || draft.body.trim().is_empty()
@@ -24,6 +24,24 @@ fn message(sender: &str, draft: &Draft) -> Result<String, String> {
             draft.id
         ));
     }
+    encode(
+        sender,
+        &draft.to,
+        &draft.subject,
+        draft.body.clone(),
+        Some(message_id),
+        None,
+    )
+}
+
+pub(super) fn encode(
+    sender: &str,
+    to: &str,
+    subject: &str,
+    body: String,
+    message_id: Option<String>,
+    parent: Option<&str>,
+) -> Result<String, String> {
     let mailbox = |address: &str| {
         let address = address.trim();
         if !crate::import::valid_email(address) {
@@ -34,21 +52,32 @@ fn message(sender: &str, draft: &Draft) -> Result<String, String> {
             .map_err(|_| "Invalid address.".to_string())?;
         Ok(lettre::message::Mailbox::new(None, address))
     };
-    let mail = Message::builder()
+    let mut builder = Message::builder()
         .from(mailbox(sender)?)
-        .to(mailbox(&draft.to)?)
-        .subject(&draft.subject)
-        .header(ContentType::TEXT_PLAIN)
-        .body(draft.body.clone())
+        .to(mailbox(to)?)
+        .subject(subject)
+        .message_id(message_id)
+        .header(ContentType::TEXT_PLAIN);
+    if let Some(parent) = parent {
+        builder = builder
+            .in_reply_to(parent.to_owned())
+            .references(parent.to_owned());
+    }
+    let mail = builder
+        .body(body)
         .map_err(|_| "The email could not be encoded.".to_string())?;
     Ok(URL_SAFE_NO_PAD.encode(mail.formatted()))
 }
 
-fn deliver(client: &Client, access: &str, raw: &str) -> Outcome {
+pub(super) fn deliver(client: &Client, access: &str, raw: &str, thread: Option<&str>) -> Outcome {
+    let payload = match thread {
+        Some(thread) => serde_json::json!({ "raw": raw, "threadId": thread }),
+        None => serde_json::json!({ "raw": raw }),
+    };
     let Ok(response) = client
         .post(super::test_mail::SEND_URL)
         .bearer_auth(access)
-        .json(&serde_json::json!({ "raw": raw }))
+        .json(&payload)
         .send()
     else {
         return Outcome::Uncertain;
@@ -59,12 +88,14 @@ fn deliver(client: &Client, access: &str, raw: &str) -> Outcome {
     }
     if !status.is_success() {
         return Outcome::Rejected(format!(
-            "Gmail rejected this email (HTTP {}). Remaining drafts were left approved.",
+            "Gmail rejected this email (HTTP {}).",
             status.as_u16()
         ));
     }
     match response.json::<super::test_mail::Accepted>() {
-        Ok(accepted) if !accepted.id.is_empty() => Outcome::Accepted(accepted.id),
+        Ok(accepted) if !accepted.id.is_empty() => {
+            Outcome::Accepted(accepted.id, accepted.thread_id)
+        }
         _ => Outcome::Uncertain,
     }
 }
@@ -101,12 +132,23 @@ pub(crate) async fn gmail_send_approved(
             .drafts
             .iter()
             .filter(|draft| draft.state == DraftState::Approved)
-            .map(|draft| Ok((draft.id, message(&account.email, draft)?)))
+            .map(|draft| {
+                let lead = draft
+                    .lead_id
+                    .as_deref()
+                    .ok_or("An approved draft has no lead ID.")?;
+                let id = crate::storage::live::wire_id(
+                    &account.email.to_ascii_lowercase(),
+                    saved.batch.batch_id.as_deref().unwrap_or_default(),
+                    lead,
+                );
+                Ok((draft.id, message(&account.email, draft, id)?))
+            })
             .collect::<Result<HashMap<_, _>, String>>()?;
         let (session, access) = client.verified_session(&account)?;
         store
             .send_approved(saved, &account.email.to_ascii_lowercase(), |draft| {
-                deliver(&session, &access, &prepared[&draft.id])
+                deliver(&session, &access, &prepared[&draft.id], None)
             })
             .map_err(|error| error.to_string())
     })
@@ -131,13 +173,23 @@ mod tests {
             "state": "Approved", "attempts": 0
         }))
         .unwrap();
-        let encoded = message("sender@example.org", &draft).unwrap();
+        let encoded = message(
+            "sender@example.org",
+            &draft,
+            "<test@outreach-sender.local>".into(),
+        )
+        .unwrap();
         let raw = String::from_utf8(URL_SAFE_NO_PAD.decode(encoded).unwrap()).unwrap();
         assert!(raw.contains("From: sender@example.org\r\n"));
         assert!(raw.contains("To: recipient@example.org\r\n"));
         assert!(raw.contains("I have a question about your method."));
         assert!(!raw.contains("INTERNAL"));
         draft.to = "recipient@example.org,other@example.org".into();
-        assert!(message("sender@example.org", &draft).is_err());
+        assert!(message(
+            "sender@example.org",
+            &draft,
+            "<test@outreach-sender.local>".into()
+        )
+        .is_err());
     }
 }
