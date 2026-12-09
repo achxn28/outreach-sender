@@ -1,6 +1,7 @@
 pub(crate) mod batch_mail;
 mod callback;
 mod credentials;
+pub(crate) mod followup;
 mod oauth;
 mod test_mail;
 

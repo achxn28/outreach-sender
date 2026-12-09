@@ -198,3 +198,106 @@ impl Store {
         )?)
     }
 }
+
+#[derive(Serialize)]
+pub(crate) struct SentEntry {
+    pub id: i64,
+    pub sender: String,
+    pub recipient: String,
+    pub gmail_id: String,
+    pub accepted_at: String,
+    pub subject: Option<String>,
+    pub body: Option<String>,
+    pub message_id: Option<String>,
+    pub thread_id: Option<String>,
+    pub followup_outcome: Option<String>,
+    pub followup_accepted_at: Option<String>,
+    pub followup_body: Option<String>,
+}
+
+impl Store {
+    pub(crate) fn sent_history(&self) -> StorageResult<Vec<SentEntry>> {
+        let mut statement = self.0.prepare(
+            "SELECT a.id, a.sender, a.recipient, a.gmail_id, a.accepted_at,
+                d.subject, d.body, d.message_id, d.thread_id, f.outcome, f.accepted_at, f.body
+             FROM live_attempts a
+             LEFT JOIN sent_details d ON d.attempt_id = a.id
+             LEFT JOIN followup_attempts f ON f.id = (
+                SELECT MAX(id) FROM followup_attempts WHERE initial_id = a.id
+             )
+             WHERE a.outcome = 'accepted' ORDER BY a.accepted_at DESC, a.id DESC",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok(SentEntry {
+                id: row.get(0)?,
+                sender: row.get(1)?,
+                recipient: row.get(2)?,
+                gmail_id: row.get(3)?,
+                accepted_at: row.get(4)?,
+                subject: row.get(5)?,
+                body: row.get(6)?,
+                message_id: row.get(7)?,
+                thread_id: row.get(8)?,
+                followup_outcome: row.get(9)?,
+                followup_accepted_at: row.get(10)?,
+                followup_body: row.get(11)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    pub(crate) fn send_followup(
+        &mut self,
+        initial_id: i64,
+        body: &str,
+        send: impl FnOnce() -> Outcome,
+    ) -> StorageResult<String> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let eligible: bool = tx.query_row(
+            "SELECT EXISTS(
+                SELECT 1 FROM live_attempts a JOIN sent_details d ON d.attempt_id = a.id
+                WHERE a.id = ?1 AND a.outcome = 'accepted'
+                  AND d.thread_id IS NOT NULL AND d.thread_id != ''
+                  AND NOT EXISTS (SELECT 1 FROM followup_attempts f
+                    WHERE f.initial_id = a.id AND f.outcome != 'rejected')
+            )",
+            [initial_id],
+            |row| row.get(0),
+        )?;
+        if !eligible {
+            return Err(
+                "This follow-up is already sent, uncertain, or missing Gmail thread information."
+                    .into(),
+            );
+        }
+        tx.execute(
+            "INSERT INTO followup_attempts (initial_id, body, outcome) VALUES (?1, ?2, 'uncertain')",
+            params![initial_id, body],
+        )?;
+        let id = tx.last_insert_rowid();
+        tx.commit()?;
+        match send() {
+            Outcome::Accepted(gmail_id, _) => {
+                self.0.execute(
+                    "UPDATE followup_attempts SET outcome = 'accepted', gmail_id = ?1,
+                     accepted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?2",
+                    params![gmail_id, id],
+                )?;
+                Ok(gmail_id)
+            }
+            Outcome::Rejected(error) => {
+                self.0.execute(
+                    "UPDATE followup_attempts SET outcome = 'rejected' WHERE id = ?1",
+                    [id],
+                )?;
+                Err(error.into())
+            }
+            Outcome::Uncertain => Err(
+                "Gmail's result is uncertain. Check Gmail Sent before any further follow-up."
+                    .into(),
+            ),
+        }
+    }
+}

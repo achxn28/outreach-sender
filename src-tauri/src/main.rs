@@ -71,6 +71,8 @@ fn main() {
             gmail::gmail_verify,
             gmail::gmail_test_send,
             gmail::batch_mail::gmail_send_approved,
+            gmail::followup::gmail_sent_history,
+            gmail::followup::gmail_send_followup,
             gmail::gmail_forget
         ])
         .setup(|app| {
