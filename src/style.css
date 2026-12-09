@@ -169,3 +169,8 @@ footer code { color: var(--muted); font-size: .78rem; }
 .review-notes h3 { font-size: .85rem; }
 .review-notes dt { margin-top: 7px; color: var(--muted); font-size: .75rem; }
 .review-notes dd { margin: 3px 0 0; font-size: .84rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.sent-history pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.sent-history section { margin-top: 12px; }
+.sent-history section > p { margin: 10px 0; }
+.sent-history select { width: 100%; }

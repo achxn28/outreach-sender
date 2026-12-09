@@ -7,12 +7,13 @@
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./review.mjs"></script>
   <script type="module" src="./gmail-account.mjs"></script>
+  <script type="module" src="./sent-history.mjs"></script>
   <title>Outreach Sender</title>
 </head>
 <body>
   <header class="masthead">
     <div><span class="brand">Outreach Sender</span></div>
-    <div class="sender"><button id="gmail-open" type="button" aria-haspopup="dialog">Gmail account</button></div>
+    <div class="sender"><button id="history-open" type="button" aria-haspopup="dialog">Sent history</button><button id="gmail-open" type="button" aria-haspopup="dialog">Gmail account</button></div>
   </header>
   <main>
     <section class="overview">
@@ -67,6 +68,32 @@
       <button id="send-live" type="button" hidden>Send live via Gmail</button>
     </div>
   </footer>
+  <dialog class="editor sent-history" id="sent-history" aria-labelledby="history-heading">
+    <div class="editor-top">
+      <h2 id="history-heading">Sent history</h2>
+      <button id="history-close" type="button" autofocus>Close</button>
+    </div>
+    <p id="history-status" role="status"></p>
+    <label>Sent email<select id="history-list" aria-label="Sent email"></select></label>
+    <section id="history-message" hidden>
+      <p id="history-meta"></p>
+      <a id="history-gmail" target="_blank" rel="noopener">Open in Gmail</a>
+      <details open>
+        <summary>Original email</summary>
+        <pre id="history-original"></pre>
+      </details>
+      <details id="history-previous" hidden>
+        <summary id="history-previous-label">Follow-up</summary>
+        <pre id="history-previous-body"></pre>
+      </details>
+      <p id="history-availability"></p>
+      <button id="history-compose" type="button" hidden>Follow up</button>
+      <form id="history-compose-form" hidden>
+        <label>Follow-up<textarea id="history-body" rows="6" required></textarea></label>
+        <div class="actions"><button type="submit">Send follow-up</button></div>
+      </form>
+    </section>
+  </dialog>
   <dialog class="editor gmail-account" id="gmail-account" aria-labelledby="gmail-heading">
     <div class="editor-top">
       <h2 id="gmail-heading">Gmail account</h2>
