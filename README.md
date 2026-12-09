@@ -140,3 +140,19 @@ continues to simulate sends.
 refresh token expires, use **Reconnect Gmail**.
 
 [Google desktop OAuth setup](https://developers.google.com/identity/protocols/oauth2/native-app)
+
+## Send an approved batch through Gmail
+
+Import a real batch and approve the drafts you want to send. **Simulate**
+still runs a rehearsal. To send, choose **Send live via Gmail** and confirm
+the displayed Gmail account and recipients. If you already simulated the
+batch, choose **Review simulated drafts again** and approve the drafts again.
+
+Sent cards reflect Gmail acceptance. A rejected or uncertain send stops the
+batch and leaves later drafts approved. An uncertain recipient is blocked from
+resending. Check Gmail Sent before taking further action.
+
+Open or reload Tracker Project's local dashboard to import accepted receipts.
+Each recipient needs one open research or startup opportunity with a matching
+contact email. The dashboard shows addresses that still need a match. Tracker
+uses its saved follow-up interval and imports each Gmail message once.
