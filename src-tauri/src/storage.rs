@@ -1,3 +1,6 @@
+#[path = "live.rs"]
+pub(crate) mod live;
+
 use std::path::Path;
 
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
@@ -26,6 +29,8 @@ pub struct Draft {
     pub(crate) lead_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) simulated_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) live_result: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -71,6 +76,17 @@ impl Store {
             CREATE TABLE IF NOT EXISTS archived_batches (
                 batch_id TEXT PRIMARY KEY,
                 payload TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS live_attempts (
+                id INTEGER PRIMARY KEY,
+                batch_id TEXT NOT NULL,
+                campaign_id TEXT NOT NULL,
+                lead_id TEXT NOT NULL,
+                sender TEXT NOT NULL,
+                recipient TEXT NOT NULL,
+                outcome TEXT NOT NULL,
+                gmail_id TEXT UNIQUE,
+                accepted_at TEXT
             );",
         )?;
         Ok(Self(connection))
@@ -300,6 +316,7 @@ mod tests {
                 credential_note: None,
                 lead_id: None,
                 simulated_at: None,
+                live_result: None,
             }],
         }
     }

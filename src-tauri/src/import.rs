@@ -103,6 +103,7 @@ fn parse(bytes: &[u8]) -> StorageResult<Batch> {
                 state: DraftState::Review,
                 attempts: 0,
                 simulated_at: None,
+                live_result: None,
             })
         })();
         match result {
