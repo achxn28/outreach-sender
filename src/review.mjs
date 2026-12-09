@@ -4,6 +4,7 @@ import { makeDrafts, getOpener, canApprove, editDraft, demoOutcome } from './dra
 const byId = (id) => document.getElementById(id);
 const fields = ['to', 'subject', 'body'];
 const terminal = ['Sending', 'Sent', 'Failed', 'Needs check'];
+const isSimulatedOutcome = (draft) => !draft.live_result && terminal.includes(draft.state);
 const trimmed = (state) => state.toLowerCase().replace(' ', '-');
 const storage = createBatchStorage((command, args) => window.__TAURI__.core.invoke(command, args));
 let drafts = [];
@@ -103,13 +104,15 @@ function renderStatus() {
     : receipt
     ? `${count('Sent')} sent · ${count('Failed')} failed · ${count('Needs check')} need checking`
     : `${approved} approved of ${drafts.length} drafts`;
-  byId('send').textContent = busy ? `Sending ${completed} of ${submitted}` : `Simulate ${approved} approved`;
+  byId('send').textContent = liveBusy ? 'Simulate' : busy ? `Sending ${completed} of ${submitted}` : `Simulate ${approved} approved`;
   byId('send').disabled = !ready || busy || !!saveError || !approved;
   byId('scenario').disabled = busy;
   byId('send-live').hidden = !batchIdentity.batch_id;
   byId('send-live').disabled = !ready || busy || !!writes || !!saveError || !approved;
   byId('reset').hidden = !receipt || busy || !!batchIdentity.batch_id;
   byId('reset').disabled = !!saveError;
+  byId('reset-simulation').hidden = busy || !batchIdentity.batch_id || !drafts.some(isSimulatedOutcome);
+  byId('reset-simulation').disabled = !!saveError || !!writes;
   byId('reload-batch').disabled = busy || writes > 0;
   const storageStatus = writes ? 'Saving locally…' : saveError
     ? `Storage error: ${saveError}` : ready ? 'Saved locally' : 'Loading drafts…';
@@ -146,7 +149,7 @@ function renderEditor(fill) {
   byId('approve').innerHTML = state === 'Approved' ? 'Approved' : 'Approve <kbd>A</kbd>';
   byId('park').hidden = locked;
   byId('skip').hidden = locked;
-  byId('approve').hidden = locked && state !== 'Failed';
+  byId('approve').hidden = locked && (state !== 'Failed' || !!selected.live_result);
   if (state === 'Failed') {
     byId('approve').textContent = 'Retry simulation';
     byId('approve').disabled = busy || !!saveError;
@@ -302,6 +305,17 @@ byId('send').addEventListener('click', () => void sendBatch(drafts.filter((draft
 byId('reload-batch').addEventListener('click', () => {
   if (saveError && ready && !window.confirm('Discard changes that could not be saved and reload the saved batch?')) return;
   window.location.reload();
+});
+byId('reset-simulation').addEventListener('click', () => {
+  if (busy || writes || saveError || !batchIdentity.batch_id) return;
+  for (const draft of drafts.filter(isSimulatedOutcome)) {
+    draft.state = 'Review';
+    draft.attempts = 0;
+    draft.simulated_at = undefined;
+  }
+  receipt = drafts.some(draft => !!draft.live_result);
+  render();
+  void persist();
 });
 byId('reset').addEventListener('click', () => {
   drafts = makeDrafts();
