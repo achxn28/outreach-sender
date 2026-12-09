@@ -79,7 +79,9 @@ function renderQueue() {
     row.querySelector('.preview strong').textContent = draft.subject;
     row.querySelector('.opener').textContent = getOpener(draft.body);
     row.querySelector('.full-body').textContent = draft.body;
-    row.querySelector('.state').textContent = draft.state;
+    row.querySelector('.state').textContent = draft.state === 'Sent'
+      ? draft.live_result ? 'Sent via Gmail' : 'Simulated'
+      : draft.state;
     row.onclick = () => selectDraft(draft);
     return row;
   });
@@ -192,15 +194,16 @@ async function sendBatch(batch) {
   submitted = batch.length;
   completed = 0;
   const scenario = byId('scenario').value;
-  const previousStates = batch.map((draft) => draft.state);
+  const previousStates = batch.map((draft) => ({ state: draft.state, live_result: draft.live_result }));
   for (const draft of batch) {
     draft.attempts += 1;
     draft.state = 'Sending';
+    draft.live_result = undefined;
   }
   render();
   if (!await persist()) {
     batch.forEach((draft, index) => {
-      draft.state = previousStates[index];
+      Object.assign(draft, previousStates[index]);
       draft.attempts -= 1;
     });
     busy = false;

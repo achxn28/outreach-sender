@@ -120,7 +120,7 @@ locally and reflects the history captured when they were downloaded.
 
 The Gmail account panel can connect and verify one account and send one
 explicitly confirmed test email to that same address. The batch review screen
-continues to simulate sends.
+has separate controls for simulated and live sending.
 
 1. In Google Cloud, enable the Gmail API, configure the OAuth consent screen,
    and create an OAuth client of type **Desktop app**. If the app is in Testing,
