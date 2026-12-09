@@ -115,3 +115,29 @@ pub(crate) async fn gmail_send_approved(
         "The live send was interrupted. Check the saved outcomes and Gmail Sent.".to_string()
     })?
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_one_email_without_internal_notes() {
+        let mut draft: Draft = serde_json::from_value(serde_json::json!({
+            "id": 1, "name": "Recipient", "organization": "Lab", "campaign": "research",
+            "to": "recipient@example.org", "subject": "Research question",
+            "body": "Hello, I have a question about your method.",
+            "contact": "https://example.org/contact", "source": "https://example.org/project",
+            "research_note": "INTERNAL RESEARCH", "credential_note": "INTERNAL CREDENTIAL",
+            "state": "Approved", "attempts": 0
+        }))
+        .unwrap();
+        let encoded = message("sender@example.org", &draft).unwrap();
+        let raw = String::from_utf8(URL_SAFE_NO_PAD.decode(encoded).unwrap()).unwrap();
+        assert!(raw.contains("From: sender@example.org\r\n"));
+        assert!(raw.contains("To: recipient@example.org\r\n"));
+        assert!(raw.contains("I have a question about your method."));
+        assert!(!raw.contains("INTERNAL"));
+        draft.to = "recipient@example.org,other@example.org".into();
+        assert!(message("sender@example.org", &draft).is_err());
+    }
+}
