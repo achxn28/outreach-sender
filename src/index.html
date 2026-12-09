@@ -62,7 +62,8 @@
     <div><p id="total" role="status"></p><code>andrew@example.org</code></div>
     <div class="send-tools">
       <label>Demo result <select id="scenario"><option value="mixed">Mixed results</option><option value="success">All successful</option></select></label>
-      <button id="send" class="send">Send 0 approved</button>
+      <button id="send" class="send">Simulate 0 approved</button>
+      <button id="send-live" type="button" hidden>Send live via Gmail</button>
     </div>
   </footer>
   <dialog class="editor gmail-account" id="gmail-account" aria-labelledby="gmail-heading">
@@ -70,7 +71,7 @@
       <h2 id="gmail-heading">Gmail account</h2>
       <button id="gmail-close" type="button" autofocus>Close</button>
     </div>
-    <p>Connect and verify your account. Batch sends are still simulated.</p>
+    <p>Connect and verify your account. Live batches require a separate confirmation on the review screen.</p>
     <p id="gmail-status" role="status"></p>
     <code id="gmail-config-path" hidden></code>
     <div class="actions">

@@ -13,6 +13,7 @@ let ready = false;
 let saveError = '';
 let writes = 0;
 let busy = false;
+let liveBusy = false;
 let receipt = false;
 let completed = 0;
 let submitted = 0;
@@ -98,13 +99,15 @@ function renderStatus() {
   byId('evidence-type').hidden = !!batchIdentity.batch_id;
   byId('progress').textContent = `${drafts.length} drafts · ${count('Parked')} parked`;
   byId('total').textContent = busy
-    ? `${completed} of ${submitted} results received`
+    ? liveBusy ? 'Sending live via Gmail…' : `${completed} of ${submitted} results received`
     : receipt
     ? `${count('Sent')} sent · ${count('Failed')} failed · ${count('Needs check')} need checking`
     : `${approved} approved of ${drafts.length} drafts`;
-  byId('send').textContent = busy ? `Sending ${completed} of ${submitted}` : `Send ${approved} approved`;
+  byId('send').textContent = busy ? `Sending ${completed} of ${submitted}` : `Simulate ${approved} approved`;
   byId('send').disabled = !ready || busy || !!saveError || !approved;
   byId('scenario').disabled = busy;
+  byId('send-live').hidden = !batchIdentity.batch_id;
+  byId('send-live').disabled = !ready || busy || !!writes || !!saveError || !approved;
   byId('reset').hidden = !receipt || busy || !!batchIdentity.batch_id;
   byId('reset').disabled = !!saveError;
   byId('reload-batch').disabled = busy || writes > 0;
@@ -138,6 +141,7 @@ function renderEditor(fill) {
     Failed: 'Simulated rejection. Retry this message on its own.',
     'Needs check': 'The simulation was interrupted or timed out. No email was sent.'
   }[state] ?? '';
+  if (selected.live_result) byId('feedback').textContent = selected.live_result;
   byId('approve').disabled = locked || state === 'Approved';
   byId('approve').innerHTML = state === 'Approved' ? 'Approved' : 'Approve <kbd>A</kbd>';
   byId('park').hidden = locked;
@@ -264,6 +268,34 @@ byId('rows').addEventListener('keydown', (event) => {
       event.preventDefault();
       mark(state);
     }
+  }
+});
+byId('send-live').addEventListener('click', async () => {
+  const approved = drafts.filter(draft => draft.state === 'Approved');
+  if (!ready || busy || writes || saveError || !batchIdentity.batch_id || !approved.length) return;
+  if (!approved.every(canApprove)) {
+    byId('queue-feedback').textContent = 'Review any incomplete approved drafts before sending live.';
+    return;
+  }
+  const revision = storage.revision();
+  busy = liveBusy = true;
+  render();
+  let attempted = false;
+  try {
+    const invoke = window.__TAURI__.core.invoke;
+    const { email } = await invoke('gmail_status');
+    if (!email) throw new Error('Connect Gmail before sending live.');
+    const recipients = approved.map(draft => draft.to.trim()).join('\n');
+    if (!window.confirm(`Send ${approved.length} real emails from ${email} to:\n\n${recipients}?`)) return;
+    attempted = true;
+    const result = await invoke('gmail_send_approved', { expectedEmail: email, revision });
+    byId('queue-feedback').textContent = `Gmail accepted ${result.accepted}. Rejected: ${result.rejected}. Needs check: ${result.uncertain}.`;
+  } catch (error) {
+    byId('queue-feedback').textContent = String(error);
+  } finally {
+    if (attempted) await restoreBatch();
+    busy = liveBusy = false;
+    render();
   }
 });
 byId('send').addEventListener('click', () => void sendBatch(drafts.filter((draft) => draft.state === 'Approved' && canApprove(draft))));
