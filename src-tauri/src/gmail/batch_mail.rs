@@ -192,4 +192,22 @@ mod tests {
         )
         .is_err());
     }
+
+    #[test]
+    fn writes_reply_headers_for_threaded_followups() {
+        let parent = "<original@outreach-sender.local>";
+        let raw = encode(
+            "sender@example.org",
+            "recipient@example.org",
+            "Re: Research question",
+            "Following up".into(),
+            None,
+            Some(parent),
+        )
+        .unwrap();
+        let message = String::from_utf8(URL_SAFE_NO_PAD.decode(raw).unwrap()).unwrap();
+        assert!(message.contains(&format!("In-Reply-To: {parent}\r\n")));
+        assert!(message.contains(&format!("References: {parent}\r\n")));
+        assert!(message.contains("Subject: Re: Research question\r\n"));
+    }
 }

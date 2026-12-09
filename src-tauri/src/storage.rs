@@ -497,4 +497,45 @@ mod tests {
             .is_err());
         Ok(())
     }
+
+    #[test]
+    fn keeps_history_and_prevents_duplicate_followups() -> StorageResult<()> {
+        use live::Outcome;
+        let mut store = Store::open(Path::new(":memory:"))?;
+        let mut fixture = batch(DraftState::Approved);
+        fixture.batch_id = Some("history-test".into());
+        fixture.campaign_id = Some("research".into());
+        fixture.drafts[0].lead_id = Some("lead-1".into());
+        store.save(0, &fixture)?;
+        store.send_approved(store.load()?.unwrap(), "sender@example.org", |_| {
+            Outcome::Accepted("gmail-original".into(), Some("gmail-thread".into()))
+        })?;
+        let history = store.sent_history()?;
+        let original = &history[0];
+        assert_eq!(original.body.as_deref(), Some("Edited body"));
+        assert_eq!(original.thread_id.as_deref(), Some("gmail-thread"));
+        assert_eq!(
+            original.message_id.as_deref(),
+            Some(live::wire_id("sender@example.org", "history-test", "lead-1").as_str())
+        );
+        assert!(store
+            .send_followup(original.id, "First try", || Outcome::Rejected(
+                "Not accepted".into()
+            ))
+            .is_err());
+        assert_eq!(
+            store.send_followup(original.id, "Retry", || Outcome::Accepted(
+                "gmail-reply".into(),
+                Some("gmail-thread".into())
+            ))?,
+            "gmail-reply"
+        );
+        assert!(store
+            .send_followup(original.id, "Duplicate", || panic!("should not resend"))
+            .is_err());
+        let refreshed = store.sent_history()?;
+        assert_eq!(refreshed[0].followup_outcome.as_deref(), Some("accepted"));
+        assert_eq!(refreshed[0].followup_body.as_deref(), Some("Retry"));
+        Ok(())
+    }
 }
