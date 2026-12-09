@@ -156,3 +156,15 @@ Open or reload Tracker Project's local dashboard to import accepted receipts.
 Each recipient needs one open research or startup opportunity with a matching
 contact email. The dashboard shows addresses that still need a match. Tracker
 uses its saved follow-up interval and imports each Gmail message once.
+
+## Sent history and follow-ups
+
+Open **Sent history** to review Gmail-accepted mail. New sends also store the
+original message text and threading headers. Choose **Follow up** to edit one
+reply, check in Gmail that the recipient has not replied, then confirm **Send
+follow-up**. A Gmail-accepted or uncertain follow-up blocks a second attempt.
+Older history entries without thread metadata offer **Open in Gmail**.
+
+Reload Tracker Project to log accepted follow-ups and clear the existing
+follow-up reminder for the matched opportunity. Check replies in Gmail before
+sending. Outreach Sender keeps its send-only Gmail permission.
