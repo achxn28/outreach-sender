@@ -2,11 +2,11 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use reqwest::blocking::Client;
 use serde::Deserialize;
 
-const SEND_URL: &str = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+pub(super) const SEND_URL: &str = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 
 #[derive(Deserialize)]
-struct Accepted {
-    id: String,
+pub(super) struct Accepted {
+    pub(super) id: String,
 }
 
 fn message(email: &str) -> Result<String, String> {

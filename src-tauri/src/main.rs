@@ -70,6 +70,7 @@ fn main() {
             gmail::gmail_connect,
             gmail::gmail_verify,
             gmail::gmail_test_send,
+            gmail::batch_mail::gmail_send_approved,
             gmail::gmail_forget
         ])
         .setup(|app| {

@@ -20,10 +20,11 @@ pub(crate) fn rehearsal(batch: &Batch) -> StorageResult<Value> {
         .drafts
         .iter()
         .filter(|draft| {
-            matches!(
-                draft.state,
-                DraftState::Sent | DraftState::Failed | DraftState::NeedsCheck
-            )
+            draft.live_result.is_none()
+                && matches!(
+                    draft.state,
+                    DraftState::Sent | DraftState::Failed | DraftState::NeedsCheck
+                )
         })
         .map(|draft| {
             json!({

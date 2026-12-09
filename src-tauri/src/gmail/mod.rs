@@ -1,3 +1,4 @@
+pub(crate) mod batch_mail;
 mod callback;
 mod credentials;
 mod oauth;

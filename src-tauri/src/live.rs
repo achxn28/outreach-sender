@@ -20,13 +20,28 @@ impl Store {
         sender: &str,
         mut send: impl FnMut(&Draft) -> Outcome,
     ) -> StorageResult<Report> {
-        let batch_id = saved.batch.batch_id.clone().ok_or("Import a batch before sending live email.")?;
-        let campaign = saved.batch.campaign_id.clone().ok_or("The batch has no campaign ID.")?;
-        let mut report = Report { accepted: 0, rejected: 0, uncertain: 0 };
+        let batch_id = saved
+            .batch
+            .batch_id
+            .clone()
+            .ok_or("Import a batch before sending live email.")?;
+        let campaign = saved
+            .batch
+            .campaign_id
+            .clone()
+            .ok_or("The batch has no campaign ID.")?;
+        let mut report = Report {
+            accepted: 0,
+            rejected: 0,
+            uncertain: 0,
+        };
         let mut pending = Vec::new();
         for (index, draft) in saved.batch.drafts.iter().enumerate() {
             if draft.state == DraftState::Approved {
-                let lead = draft.lead_id.as_deref().ok_or("An approved draft has no lead ID.")?;
+                let lead = draft
+                    .lead_id
+                    .as_deref()
+                    .ok_or("An approved draft has no lead ID.")?;
                 pending.push((index, lead.to_owned(), draft.to.trim().to_ascii_lowercase()));
             }
         }
@@ -36,17 +51,21 @@ impl Store {
         for (index, lead, address) in &pending {
             if pending.iter().any(|(other, other_lead, other_address)| {
                 other != index && (other_lead == lead || other_address == address)
-            }) || self.has_live_attempt(sender, &campaign, lead, address)? {
+            }) || self.has_live_attempt(sender, &campaign, lead, address)?
+            {
                 return Err(format!("Duplicate or unresolved live send for {address}.").into());
             }
         }
 
         for (index, lead, address) in pending {
-            let tx = self.0.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let tx = self
+                .0
+                .transaction_with_behavior(TransactionBehavior::Immediate)?;
             let existing: bool = tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM live_attempts WHERE sender = ?1 AND campaign_id = ?2
                     AND (lead_id = ?3 OR recipient = ?4) AND outcome != 'rejected')",
-                params![sender, campaign, lead, address], |row| row.get(0),
+                params![sender, campaign, lead, address],
+                |row| row.get(0),
             )?;
             if existing {
                 return Err(format!("Duplicate or unresolved live send for {address}.").into());
@@ -59,7 +78,10 @@ impl Store {
             let attempt = tx.last_insert_rowid();
             saved.batch.receipt = true;
             saved.batch.drafts[index].state = DraftState::NeedsCheck;
-            saved.batch.drafts[index].live_result = Some("Gmail outcome is uncertain. Check Gmail Sent before taking any further action.".into());
+            saved.batch.drafts[index].live_result = Some(
+                "Gmail outcome is uncertain. Check Gmail Sent before taking any further action."
+                    .into(),
+            );
             saved.revision = Self::write_batch(&tx, saved.revision, &saved.batch)?;
             tx.commit()?;
 
@@ -68,7 +90,9 @@ impl Store {
                 report.uncertain += 1;
                 break;
             }
-            let tx = self.0.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let tx = self
+                .0
+                .transaction_with_behavior(TransactionBehavior::Immediate)?;
             let draft = &mut saved.batch.drafts[index];
             match outcome {
                 Outcome::Accepted(message_id) => {
@@ -78,33 +102,51 @@ impl Store {
                         params![message_id, attempt],
                     )?;
                     draft.state = DraftState::Sent;
-                    draft.live_result = Some("Gmail accepted this email. Its receipt is available to Tracker Project.".into());
+                    draft.live_result = Some(
+                        "Gmail accepted this email. Its receipt is available to Tracker Project."
+                            .into(),
+                    );
                     report.accepted += 1;
                 }
                 Outcome::Rejected(reason) => {
-                    tx.execute("UPDATE live_attempts SET outcome = 'rejected' WHERE id = ?1", [attempt])?;
+                    tx.execute(
+                        "UPDATE live_attempts SET outcome = 'rejected' WHERE id = ?1",
+                        [attempt],
+                    )?;
                     draft.state = DraftState::Approved;
                     draft.live_result = Some(reason);
                     report.rejected += 1;
                 }
                 Outcome::Uncertain => unreachable!(),
             }
+            let final_state = draft.state.clone();
+            let final_result = draft.live_result.clone();
             // Keep the receipt even if another window switched batches during delivery.
             match Self::write_batch(&tx, saved.revision, &saved.batch) {
                 Ok(revision) => saved.revision = revision,
                 Err(error) => {
                     if saved.batch.batch_id.is_some() {
-                        let payload: Option<String> = tx.query_row(
-                            "SELECT payload FROM archived_batches WHERE batch_id = ?1", [&batch_id], |row| row.get(0),
-                        ).optional()?;
+                        let payload: Option<String> = tx
+                            .query_row(
+                                "SELECT payload FROM archived_batches WHERE batch_id = ?1",
+                                [&batch_id],
+                                |row| row.get(0),
+                            )
+                            .optional()?;
                         if let Some(payload) = payload {
                             let mut archived: Batch = serde_json::from_str(&payload)?;
-                            if let Some(target) = archived.drafts.iter_mut().find(|item| item.lead_id.as_deref() == Some(&lead)) {
-                                target.state = draft.state.clone();
-                                target.live_result = draft.live_result.clone();
+                            if let Some(target) = archived
+                                .drafts
+                                .iter_mut()
+                                .find(|item| item.lead_id.as_deref() == Some(&lead))
+                            {
+                                target.state = final_state;
+                                target.live_result = final_result;
                             }
-                            tx.execute("UPDATE archived_batches SET payload = ?1 WHERE batch_id = ?2",
-                                params![serde_json::to_string(&archived)?, batch_id])?;
+                            tx.execute(
+                                "UPDATE archived_batches SET payload = ?1 WHERE batch_id = ?2",
+                                params![serde_json::to_string(&archived)?, batch_id],
+                            )?;
                         }
                     }
                     tx.commit()?;
@@ -119,11 +161,18 @@ impl Store {
         Ok(report)
     }
 
-    fn has_live_attempt(&self, sender: &str, campaign: &str, lead: &str, address: &str) -> StorageResult<bool> {
+    fn has_live_attempt(
+        &self,
+        sender: &str,
+        campaign: &str,
+        lead: &str,
+        address: &str,
+    ) -> StorageResult<bool> {
         Ok(self.0.query_row(
             "SELECT EXISTS(SELECT 1 FROM live_attempts WHERE sender = ?1 AND campaign_id = ?2
               AND (lead_id = ?3 OR recipient = ?4) AND outcome != 'rejected')",
-            params![sender, campaign, lead, address], |row| row.get(0),
+            params![sender, campaign, lead, address],
+            |row| row.get(0),
         )?)
     }
 }
