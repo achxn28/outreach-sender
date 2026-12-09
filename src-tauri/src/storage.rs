@@ -434,4 +434,52 @@ mod tests {
         assert_eq!(store.save(1, &pending)?, 2);
         Ok(())
     }
+
+    #[test]
+    fn journals_live_acceptance_and_blocks_uncertain_resends() -> StorageResult<()> {
+        use live::Outcome;
+        let mut store = Store::open(Path::new(":memory:"))?;
+        let mut batch = batch(DraftState::Approved);
+        batch.batch_id = Some("live-fixture".into());
+        batch.campaign_id = Some("research".into());
+        batch.drafts[0].lead_id = Some("lead-a".into());
+        let mut second = batch.drafts[0].clone();
+        second.id = 2;
+        second.lead_id = Some("lead-b".into());
+        second.to = "other@example.org".into();
+        batch.drafts.push(second);
+        let mut third = batch.drafts[0].clone();
+        third.id = 3;
+        third.lead_id = Some("lead-c".into());
+        third.to = "third@example.org".into();
+        batch.drafts.push(third);
+        store.save(0, &batch)?;
+        let saved = store.load()?.unwrap();
+        let report = store.send_approved(saved, "sender@example.org", |draft| {
+            assert_eq!(draft.state, DraftState::NeedsCheck);
+            match draft.id {
+                1 => Outcome::Accepted("gmail-test-id".into()),
+                2 => Outcome::Uncertain,
+                _ => panic!("Sending should have paused"),
+            }
+        })?;
+        assert_eq!((report.accepted, report.uncertain), (1, 1));
+
+        let mut saved = store.load()?.unwrap();
+        assert_eq!(saved.batch.drafts[0].state, DraftState::Sent);
+        assert_eq!(saved.batch.drafts[1].state, DraftState::NeedsCheck);
+        assert_eq!(saved.batch.drafts[2].state, DraftState::Approved);
+        let (id, time): (String, String) = store.0.query_row(
+            "SELECT gmail_id, accepted_at FROM live_attempts WHERE outcome = 'accepted'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        assert_eq!(id, "gmail-test-id");
+        assert!(time.ends_with('Z'));
+        saved.batch.drafts[1].state = DraftState::Approved;
+        assert!(store
+            .send_approved(saved, "sender@example.org", |_| panic!("must not resend"))
+            .is_err());
+        Ok(())
+    }
 }
