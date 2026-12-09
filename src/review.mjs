@@ -1,3 +1,4 @@
+import { confirmAction } from './confirm.mjs';
 import { createBatchStorage } from './batch-storage.mjs';
 import { makeDrafts, getOpener, canApprove, editDraft, demoOutcome } from './drafts.mjs';
 
@@ -284,7 +285,7 @@ byId('send-live').addEventListener('click', async () => {
     return;
   }
   const revision = storage.revision();
-  busy = liveBusy = true;
+  busy = true;
   render();
   let attempted = false;
   try {
@@ -292,7 +293,9 @@ byId('send-live').addEventListener('click', async () => {
     const { email } = await invoke('gmail_status');
     if (!email) throw new Error('Connect Gmail before sending live.');
     const recipients = approved.map(draft => draft.to.trim()).join('\n');
-    if (!window.confirm(`Send ${approved.length} real emails from ${email} to:\n\n${recipients}?`)) return;
+    if (!await confirmAction('Send live via Gmail?', `From: ${email}\n\nTo:\n${recipients}`, `Send ${approved.length} ${approved.length === 1 ? 'email' : 'emails'}`)) return;
+    liveBusy = true;
+    render();
     attempted = true;
     const result = await invoke('gmail_send_approved', { expectedEmail: email, revision });
     byId('queue-feedback').textContent = `Gmail accepted ${result.accepted}. Rejected: ${result.rejected}. Needs check: ${result.uncertain}.`;
@@ -305,8 +308,8 @@ byId('send-live').addEventListener('click', async () => {
   }
 });
 byId('send').addEventListener('click', () => void sendBatch(drafts.filter((draft) => draft.state === 'Approved' && canApprove(draft))));
-byId('reload-batch').addEventListener('click', () => {
-  if (saveError && ready && !window.confirm('Discard changes that could not be saved and reload the saved batch?')) return;
+byId('reload-batch').addEventListener('click', async () => {
+  if (saveError && ready && !await confirmAction('Reload saved batch?', 'Unsaved edits will be discarded.', 'Reload batch')) return;
   window.location.reload();
 });
 byId('reset-simulation').addEventListener('click', () => {

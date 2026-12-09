@@ -174,3 +174,5 @@ footer code { color: var(--muted); font-size: .78rem; }
 .sent-history section { margin-top: 12px; }
 .sent-history section > p { margin: 10px 0; }
 .sent-history select { width: 100%; }
+
+#confirm-message { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 12px; }

@@ -68,6 +68,14 @@
       <button id="send-live" type="button" hidden>Send live via Gmail</button>
     </div>
   </footer>
+  <dialog class="editor" id="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-message"></p>
+    <form method="dialog" class="actions">
+      <button type="submit" value="cancel" autofocus>Cancel</button>
+      <button id="confirm-submit" class="send" type="submit" value="confirm"></button>
+    </form>
+  </dialog>
   <dialog class="editor sent-history" id="sent-history" aria-labelledby="history-heading">
     <div class="editor-top">
       <h2 id="history-heading">Sent history</h2>

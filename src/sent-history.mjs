@@ -1,3 +1,4 @@
+import { confirmAction } from './confirm.mjs';
 const byId = (id) => document.getElementById(id);
 const dialog = byId('sent-history');
 const list = byId('history-list');
@@ -79,7 +80,7 @@ form.addEventListener('submit', async event => {
   event.preventDefault();
   const entry = current();
   if (busy || !canFollowUp(entry) || !body.value.trim()) return;
-  if (!window.confirm(`Send one follow-up from ${entry.sender} to ${entry.recipient}? Check the Gmail thread for replies before confirming.`)) return;
+  if (!await confirmAction('Send real follow-up?', `From: ${entry.sender}\nTo: ${entry.recipient}\n\nCheck the Gmail thread for replies before confirming.`, 'Send follow-up')) return;
   busy = true;
   status.textContent = 'Sending follow-up…';
   render();

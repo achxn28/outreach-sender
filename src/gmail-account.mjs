@@ -1,3 +1,4 @@
+import { confirmAction } from './confirm.mjs';
 const byId = (id) => document.getElementById(id);
 const dialog = byId('gmail-account');
 const controls = ['refresh', 'connect', 'verify', 'test', 'forget'];
@@ -51,15 +52,15 @@ byId('gmail-connect').addEventListener('click', () => void perform(
 byId('gmail-verify').addEventListener('click', () => void perform(
   'gmail_verify', 'Verifying the saved account…', ({ email }) => `Verified: ${email}`
 ));
-byId('gmail-test').addEventListener('click', () => {
+byId('gmail-test').addEventListener('click', async () => {
   const email = account?.email;
-  if (!email || !window.confirm(`Send one real test email from and to ${email}? The subject will be “Outreach Sender connection test”.`)) return;
+  if (!email || !await confirmAction('Send real test email?', `From and to: ${email}\nSubject: Outreach Sender connection test`, 'Send test email')) return;
   void perform('gmail_test_send', 'Sending the Gmail test email…',
     ({ email, test_message_id }) => `Gmail accepted the test email to ${email}. Message ID: ${test_message_id}`,
     { expectedEmail: email });
 });
-byId('gmail-forget').addEventListener('click', () => {
-  if (window.confirm('Remove the saved Gmail account from this Mac?')) {
+byId('gmail-forget').addEventListener('click', async () => {
+  if (await confirmAction('Forget Gmail account?', 'Remove the saved Gmail connection from this Mac.', 'Forget account')) {
     void perform('gmail_forget', 'Removing the saved account…', describeStatus);
   }
 });
