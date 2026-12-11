@@ -88,13 +88,18 @@ mod platform {
         }
 
         fn enable(&self, identifier: &str) -> Result<(), String> {
-            let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-            let executable = executable
+            let source = std::env::current_exe().map_err(|error| error.to_string())?;
+            let data = crate::cli::database_path(identifier).map_err(|error| error.to_string())?;
+            let worker = data.with_file_name("scheduled-outreach-worker");
+            let staging = worker.with_extension(format!("installing-{}", std::process::id()));
+            // LaunchAgents can be denied access to app builds in Desktop or Downloads.
+            // The worker only needs its private application data and the login Keychain.
+            std::fs::copy(source, &staging).map_err(|error| error.to_string())?;
+            std::fs::rename(&staging, &worker).map_err(|error| error.to_string())?;
+            let executable = worker
                 .to_str()
-                .ok_or("The app path is not valid UTF-8.")?;
-            let log = crate::cli::database_path(identifier)
-                .map_err(|error| error.to_string())?
-                .with_file_name("scheduled-worker.log");
+                .ok_or("The worker path is not valid UTF-8.")?;
+            let log = data.with_file_name("scheduled-worker.log");
             let agent = Agent {
                 label: &self.label,
                 program_arguments: [executable, "schedule-worker"],

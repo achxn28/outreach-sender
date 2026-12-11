@@ -220,9 +220,9 @@ Open **Scheduled sends** and choose **Enable background sends** once to let
 macOS process the queue with the app closed. Keep this Mac awake, signed in,
 and online for delivery at the scheduled time. If it is unavailable, the worker
 resumes during the next available send window. macOS may ask you to allow
-Keychain access for the current app build. If you move or replace the app with
-a copy at a different path, pause and re-enable background sends from the
-new copy.
+Keychain access for the worker. The worker is installed in Outreach Sender's
+application data folder and can launch independently of the checkout. After
+rebuilding the app, pause and re-enable background sends to refresh the worker.
 
 You can cancel an individual queued email and return it to review, or pause
 background sends to hold the queue. A Gmail rejection or uncertain delivery
