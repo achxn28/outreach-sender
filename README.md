@@ -32,11 +32,24 @@ quitting the app. Wait for **Saved locally** before closing after a change.
 If the app closes during a simulation, pending results become **Needs check**
 on the next launch. **Load sample batch** replaces the saved batch and receipt.
 
-Every send is simulated. The sample names and organizations are fictional.
+Sample batches only support simulation. The sample names and organizations are fictional.
 
 Run the storage tests with `cargo test --locked --manifest-path src-tauri/Cargo.toml`.
 
 ## Import drafts from Codex
+
+Click **Prepare next batch** to select up to ten named leads with work email
+addresses. This reads the final workbook in Downloads, the sibling
+`Tracker-Project` checkout's configured database, and the Sender's active and
+archived drafts. It prioritizes shortlist leads and skips known outreach,
+scheduled recipients, and uncertain live attempts. If you previously emailed
+someone outside Outreach Sender, record that contact in Tracker first.
+
+Add any facts Codex may use about you, click **Generate Codex prompt**, then
+paste it into Codex with Outreach Sender open as the project. Codex researches
+the selected leads, creates a draft JSON file, and runs the existing import
+command. Lead selection and prompt generation need Node 24 and Python 3.
+These steps only prepare drafts for review.
 
 Wait for **Saved locally** before switching batches. From the project folder, run:
 
@@ -194,6 +207,29 @@ Open or reload Tracker Project's local dashboard to import accepted receipts.
 Each recipient needs one open research or startup opportunity with a matching
 contact email. The dashboard shows addresses that still need a match. Tracker
 uses its saved follow-up interval and imports each Gmail message once.
+
+## Schedule an initial outreach batch
+
+Click **Send live via Gmail** as usual. From 9 a.m. through 4:59 p.m. Eastern
+on weekdays, the confirmation offers an immediate send. At other times it
+shows the next weekday at 9 a.m. Eastern. Confirm to save the approved
+messages in the scheduled queue. The queue persists across app restarts and
+switching batches.
+
+Open **Scheduled sends** and choose **Enable background sends** once to let
+macOS process the queue with the app closed. Keep this Mac awake, signed in,
+and online for delivery at the scheduled time. If it is unavailable, the worker
+resumes during the next available send window. macOS may ask you to allow
+Keychain access for the current app build. If you move or replace the app with
+a copy at a different path, pause and re-enable background sends from the
+new copy.
+
+You can cancel an individual queued email and return it to review, or pause
+background sends to hold the queue. A Gmail rejection or uncertain delivery
+holds later messages in that scheduled batch. Check Gmail Sent for an
+uncertain result before taking action. Tracker receipts are created when Gmail
+accepts the message. Follow-ups still use the immediate, manually reviewed
+send flow in Sent history.
 
 ## Sent history and follow-ups
 
