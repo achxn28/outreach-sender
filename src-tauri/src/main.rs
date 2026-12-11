@@ -12,6 +12,7 @@ mod receipt;
 mod send_window;
 mod storage;
 mod tracker;
+mod worker_service;
 
 struct DatabasePath(std::path::PathBuf);
 
@@ -70,6 +71,8 @@ fn main() {
             save_batch,
             prepare::prepare_batch,
             send_window::next_send_time,
+            worker_service::background_status,
+            worker_service::set_background_sends,
             gmail::scheduled::schedule_approved,
             gmail::scheduled::scheduled_entries,
             gmail::scheduled::cancel_scheduled,

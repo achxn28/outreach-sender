@@ -28,4 +28,5 @@ custom-protocol = ["tauri/custom-protocol"]
 tempfile = "3.27.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+plist = "1.10"
 security-framework = "3"

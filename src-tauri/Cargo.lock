@@ -2563,6 +2563,7 @@ dependencies = [
  "csv",
  "dirs 6.0.0",
  "lettre",
+ "plist",
  "reqwest 0.12.28",
  "ring",
  "rusqlite",
