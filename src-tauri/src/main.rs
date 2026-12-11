@@ -9,6 +9,7 @@ mod gmail;
 mod import;
 mod prepare;
 mod receipt;
+mod send_window;
 mod storage;
 mod tracker;
 
@@ -68,6 +69,7 @@ fn main() {
             load_batch,
             save_batch,
             prepare::prepare_batch,
+            send_window::next_send_time,
             gmail::gmail_status,
             gmail::gmail_connect,
             gmail::gmail_verify,
