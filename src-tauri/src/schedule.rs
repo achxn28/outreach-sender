@@ -162,7 +162,7 @@ impl Store {
         let mut draft: Draft = serde_json::from_str(&payload)?;
         draft.state = DraftState::Review;
         draft.live_result = None;
-        Self::update_scheduled_draft(&tx, &batch, &draft)?;
+        Self::update_saved_outcome(&tx, &batch, &draft)?;
         tx.commit()?;
         Ok(())
     }
@@ -225,10 +225,20 @@ impl Store {
         entry: &DueEntry,
         now: i64,
         send: impl FnOnce() -> live::Outcome,
-    ) -> StorageResult<()> {
+    ) -> StorageResult<bool> {
         let tx = self
             .0
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if Self::load_batch(&tx)?.is_some_and(|saved| {
+            saved.batch.batch_id.as_deref() == Some(&entry.batch)
+                && saved
+                    .batch
+                    .drafts
+                    .iter()
+                    .any(|draft| draft.state == DraftState::Sending)
+        }) {
+            return Ok(false);
+        }
         let reserved = tx.execute(
             "UPDATE scheduled_outreach
              SET state = 'needs_check', error = 'Check Gmail Sent before any retry.'
@@ -241,7 +251,7 @@ impl Store {
             params![entry.id, now],
         )?;
         if reserved == 0 {
-            return Ok(());
+            return Ok(true);
         }
         let mut draft = entry.draft.clone();
         let lead = draft.lead_id.as_deref().ok_or("Missing lead ID.")?;
@@ -254,9 +264,9 @@ impl Store {
             )?;
             draft.state = DraftState::NeedsCheck;
             draft.live_result = Some(error.into());
-            Self::update_scheduled_draft(&tx, &entry.batch, &draft)?;
+            Self::update_saved_outcome(&tx, &entry.batch, &draft)?;
             tx.commit()?;
-            return Ok(());
+            return Ok(true);
         }
         let attempt = live::reserve_attempt(
             &tx,
@@ -265,12 +275,12 @@ impl Store {
             &entry.sender,
             &mut draft,
         )?;
-        Self::update_scheduled_draft(&tx, &entry.batch, &draft)?;
+        Self::update_saved_outcome(&tx, &entry.batch, &draft)?;
         tx.commit()?;
 
         let outcome = send();
         if matches!(outcome, live::Outcome::Uncertain) {
-            return Ok(());
+            return Ok(true);
         }
 
         let tx = self
@@ -286,12 +296,12 @@ impl Store {
         } else {
             tx.execute("DELETE FROM scheduled_outreach WHERE id = ?1", [entry.id])?;
         }
-        Self::update_scheduled_draft(&tx, &entry.batch, &draft)?;
+        Self::update_saved_outcome(&tx, &entry.batch, &draft)?;
         tx.commit()?;
-        Ok(())
+        Ok(true)
     }
 
-    fn update_scheduled_draft(
+    pub(super) fn update_saved_outcome(
         connection: &Connection,
         batch: &str,
         draft: &Draft,

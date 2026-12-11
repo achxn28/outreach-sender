@@ -99,7 +99,7 @@ impl Store {
                 thread_id TEXT
             );
             CREATE TABLE IF NOT EXISTS scheduled_outreach (
-                id INTEGER PRIMARY KEY,
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
                 batch_id TEXT NOT NULL,
                 campaign_id TEXT NOT NULL,
                 lead_id TEXT NOT NULL,
@@ -403,15 +403,16 @@ mod tests {
         store.schedule_approved(revision, "sender@example.org", 100, |_| Ok(()))?;
         let canceled = store.next_due(100)?.unwrap();
         store.cancel_scheduled(canceled.id)?;
-        store.deliver_scheduled(&canceled, 100, || {
-            panic!("canceled email must stay canceled")
-        })?;
         let mut saved = store.load()?.unwrap();
         assert_eq!(saved.batch.drafts[0].state, DraftState::Review);
         saved.batch.drafts[0].state = DraftState::Approved;
         let revision = store.save(saved.revision, &saved.batch)?;
         store.schedule_approved(revision, "sender@example.org", 100, |_| Ok(()))?;
         let due = store.next_due(100)?.unwrap();
+        assert_ne!(canceled.id, due.id);
+        store.deliver_scheduled(&canceled, 100, || {
+            panic!("a canceled worker snapshot must not claim a replacement")
+        })?;
         store.deliver_scheduled(&due, 100, || live::Outcome::Uncertain)?;
         assert!(store.next_due(100)?.is_none());
         assert_eq!(store.scheduled_entries()?[0].state, "needs_check");

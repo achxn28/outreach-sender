@@ -113,36 +113,12 @@ impl Store {
                 Outcome::Uncertain => unreachable!(),
             }
             record_attempt(&tx, attempt, draft, outcome)?;
-            let final_state = draft.state.clone();
-            let final_result = draft.live_result.clone();
-            // Keep the receipt even if another window switched batches during delivery.
+            let outcome_draft = draft.clone();
+            // Preserve the Gmail result even if the worker or another window changed the active batch.
             match Self::write_batch(&tx, saved.revision, &saved.batch) {
                 Ok(revision) => saved.revision = revision,
                 Err(error) => {
-                    if saved.batch.batch_id.is_some() {
-                        let payload: Option<String> = tx
-                            .query_row(
-                                "SELECT payload FROM archived_batches WHERE batch_id = ?1",
-                                [&batch_id],
-                                |row| row.get(0),
-                            )
-                            .optional()?;
-                        if let Some(payload) = payload {
-                            let mut archived: Batch = serde_json::from_str(&payload)?;
-                            if let Some(target) = archived
-                                .drafts
-                                .iter_mut()
-                                .find(|item| item.lead_id.as_deref() == Some(&lead))
-                            {
-                                target.state = final_state;
-                                target.live_result = final_result;
-                            }
-                            tx.execute(
-                                "UPDATE archived_batches SET payload = ?1 WHERE batch_id = ?2",
-                                params![serde_json::to_string(&archived)?, batch_id],
-                            )?;
-                        }
-                    }
+                    Self::update_saved_outcome(&tx, &batch_id, &outcome_draft)?;
                     tx.commit()?;
                     return Err(error);
                 }

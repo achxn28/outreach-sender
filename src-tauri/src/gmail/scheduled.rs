@@ -108,8 +108,10 @@ pub(crate) fn run_worker(identifier: &str, database: &Path) -> StorageResult<()>
         if let Some(until) = crate::send_window::next_opening(now) {
             return store.defer_overdue(now.timestamp(), until);
         }
-        store.deliver_scheduled(&entry, now.timestamp(), || {
+        if !store.deliver_scheduled(&entry, now.timestamp(), || {
             batch_mail::deliver(&session, &access, &raw, None)
-        })?;
+        })? {
+            return Ok(());
+        }
     }
 }
