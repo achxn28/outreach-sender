@@ -5,7 +5,9 @@
   "scripts": {
     "start": "tauri dev --no-dev-server",
     "build": "tauri build --bundles app",
-    "outreach": "cargo run --quiet --locked --manifest-path src-tauri/Cargo.toml --"
+    "outreach": "cargo run --quiet --locked --manifest-path src-tauri/Cargo.toml --",
+    "tracker:import": "node --conditions=react-server scripts/import-tracker.mjs",
+    "tracker:watch": "node --conditions=react-server scripts/import-tracker.mjs --watch --apply"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.0"

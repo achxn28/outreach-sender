@@ -100,6 +100,44 @@ message IDs. Simulations created before timestamp support may have a null
 
 ## Check the tracker's outreach history
 
+### Import the final outreach workbook
+
+With Node 24 and Python 3 installed, run this from Outreach Sender. The default
+Tracker Project checkout is the sibling directory. Use `--tracker /path/to/Tracker-Project`
+if it lives elsewhere.
+
+```sh
+npm run tracker:import -- --file "$HOME/Downloads/Summer 2027 Outreach - Final.xlsx"
+npm run tracker:import -- --file "$HOME/Downloads/Summer 2027 Outreach - Final.xlsx" --apply
+```
+
+The first command previews the import and lists workbook leads already marked
+contacted in Tracker. The second imports **Professors** and **Startup Outreach**
+as Research and Startup opportunities, then syncs confirmed Gmail receipts from
+Outreach Sender. It uses Tracker's configured database. Use `--sqlite /path/to/copy.sqlite`
+to rehearse against an existing local copy.
+
+New leads start at **Saved**. Existing statuses, notes, and activities are
+preserved. The import fills a missing email on a uniquely matched lead and
+reports ambiguous matches. Review **Opportunities** in Tracker and filter by
+**Contacted** to see leads in that stage. Later stages remain on their current
+status, with the outreach recorded in their activity log. Older emails sent
+directly in Gmail need to be logged in Tracker separately.
+
+### Watch the final outreach workbook
+
+Run `npm run tracker:watch` from Outreach Sender. It imports
+`~/Downloads/Summer 2027 Outreach - Final.xlsx` at startup and checks for saved
+changes every 15 seconds while the command is running. It retries if the file
+is temporarily missing or Tracker is unavailable. Press Ctrl+C to stop it.
+
+Save changes to that same local file. For a copy kept in another folder, start
+the watcher with `npm run tracker:watch -- --file /path/to/workbook.xlsx`.
+The watcher reads the local copy. To pick up edits made to a saved ChatGPT file,
+download the latest version over that copy.
+
+### Check a draft batch
+
 Before importing, download **Export opportunities** and **Export activities**
 from Tracker Project's settings and run:
 
