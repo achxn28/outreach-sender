@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./review.mjs"></script>
+  <script type="module" src="./prepare-batch.mjs"></script>
   <script type="module" src="./gmail-account.mjs"></script>
   <script type="module" src="./sent-history.mjs"></script>
   <title>Outreach Sender</title>
@@ -19,6 +20,7 @@
     <section class="overview">
       <div><p class="eyebrow" id="batch-label">Summer 2027 / Professors + startups</p><h1 id="heading">Review batch</h1></div>
       <div class="queue-options">
+        <button id="prepare-open" type="button" aria-haspopup="dialog">Prepare next batch</button>
         <button id="reload-batch" type="button">Reload saved batch</button>
         <button id="reset-simulation" type="button" hidden>Review simulated drafts again</button>
         <button id="reset" hidden>Load sample batch</button>
@@ -68,6 +70,22 @@
       <button id="send-live" type="button" hidden>Send live via Gmail</button>
     </div>
   </footer>
+  <dialog class="editor" id="prepare-batch" aria-labelledby="prepare-title">
+    <div class="editor-top">
+      <h2 id="prepare-title">Prepare next batch</h2>
+      <button id="prepare-close" type="button">Close</button>
+    </div>
+    <form id="prepare-form">
+      <label>Maximum leads<input id="prepare-limit" type="number" value="10" min="1" max="10" required></label>
+      <label>Sender facts for Codex<textarea id="prepare-background" rows="3" maxlength="2000" placeholder="Add experience or projects Codex may mention"></textarea></label>
+      <div class="actions"><button id="prepare-run" type="submit">Generate Codex prompt</button></div>
+    </form>
+    <p id="prepare-status" role="status"></p>
+    <section id="prepare-result" hidden>
+      <label>Codex prompt<textarea id="prepare-prompt" rows="9" readonly></textarea></label>
+      <div class="actions"><button id="prepare-copy" type="button">Copy prompt</button></div>
+    </section>
+  </dialog>
   <dialog class="editor" id="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-message">
     <h2 id="confirm-title"></h2>
     <p id="confirm-message"></p>

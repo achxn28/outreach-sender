@@ -7,6 +7,7 @@ use tauri_plugin_opener::OpenerExt;
 mod cli;
 mod gmail;
 mod import;
+mod prepare;
 mod receipt;
 mod storage;
 mod tracker;
@@ -66,6 +67,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             load_batch,
             save_batch,
+            prepare::prepare_batch,
             gmail::gmail_status,
             gmail::gmail_connect,
             gmail::gmail_verify,
