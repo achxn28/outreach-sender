@@ -1,5 +1,7 @@
 #[path = "live.rs"]
 pub(crate) mod live;
+#[path = "schedule.rs"]
+pub(crate) mod schedule;
 
 use std::path::Path;
 
@@ -40,6 +42,7 @@ pub(crate) enum DraftState {
     Parked,
     Skipped,
     Sending,
+    Scheduled,
     Sent,
     Failed,
     #[serde(rename = "Needs check")]
@@ -95,6 +98,20 @@ impl Store {
                 message_id TEXT NOT NULL,
                 thread_id TEXT
             );
+            CREATE TABLE IF NOT EXISTS scheduled_outreach (
+                id INTEGER PRIMARY KEY,
+                batch_id TEXT NOT NULL,
+                campaign_id TEXT NOT NULL,
+                lead_id TEXT NOT NULL,
+                sender TEXT NOT NULL,
+                recipient TEXT NOT NULL,
+                due_at INTEGER NOT NULL,
+                draft TEXT NOT NULL,
+                state TEXT NOT NULL DEFAULT 'queued',
+                error TEXT
+            );
+            CREATE INDEX IF NOT EXISTS scheduled_outreach_due
+                ON scheduled_outreach (state, due_at, id);
             CREATE TABLE IF NOT EXISTS followup_attempts (
                 id INTEGER PRIMARY KEY,
                 initial_id INTEGER NOT NULL,
@@ -334,6 +351,77 @@ mod tests {
                 live_result: None,
             }],
         }
+    }
+
+    fn approved_outreach(batch_id: &str, lead_id: &str, address: &str) -> Batch {
+        let mut batch = batch(DraftState::Approved);
+        batch.batch_id = Some(batch_id.into());
+        batch.campaign_id = Some("summer".into());
+        batch.drafts[0].lead_id = Some(lead_id.into());
+        batch.drafts[0].to = address.into();
+        batch
+    }
+
+    #[test]
+    fn scheduled_delivery_survives_restart_and_batch_switch() -> StorageResult<()> {
+        let folder = tempfile::tempdir()?;
+        let path = folder.path().join("outreach.sqlite3");
+        let mut store = Store::open(&path)?;
+        store.import(&approved_outreach("one", "lead-1", "one@example.org"))?;
+        let revision = store.load()?.unwrap().revision;
+        assert_eq!(
+            store.schedule_approved(revision, "sender@example.org", 100, |_| Ok(()))?,
+            1
+        );
+        assert!(store.next_due(99)?.is_none());
+        assert!(store.sent_history()?.is_empty());
+        store.import(&approved_outreach("two", "lead-2", "two@example.org"))?;
+        drop(store);
+
+        let mut store = Store::open(&path)?;
+        let due = store.next_due(100)?.unwrap();
+        store.deliver_scheduled(&due, 100, || {
+            live::Outcome::Accepted("gmail-1".into(), Some("thread-1".into()))
+        })?;
+        store.deliver_scheduled(&due, 100, || panic!("must never send twice"))?;
+        assert_eq!(store.sent_history()?.len(), 1);
+        assert_eq!(store.sent_history()?[0].gmail_id, "gmail-1");
+        assert_eq!(
+            store.load()?.unwrap().batch.batch_id.as_deref(),
+            Some("two")
+        );
+        assert_eq!(store.batches()?.1[0].drafts[0].state, DraftState::Sent);
+        assert!(store.scheduled_entries()?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn canceled_and_uncertain_schedules_cannot_deliver_again() -> StorageResult<()> {
+        let mut store = Store::open(Path::new(":memory:"))?;
+        store.import(&approved_outreach("one", "lead-1", "one@example.org"))?;
+        let revision = store.load()?.unwrap().revision;
+        store.schedule_approved(revision, "sender@example.org", 100, |_| Ok(()))?;
+        let canceled = store.next_due(100)?.unwrap();
+        store.cancel_scheduled(canceled.id)?;
+        store.deliver_scheduled(&canceled, 100, || {
+            panic!("canceled email must stay canceled")
+        })?;
+        let mut saved = store.load()?.unwrap();
+        assert_eq!(saved.batch.drafts[0].state, DraftState::Review);
+        saved.batch.drafts[0].state = DraftState::Approved;
+        let revision = store.save(saved.revision, &saved.batch)?;
+        store.schedule_approved(revision, "sender@example.org", 100, |_| Ok(()))?;
+        let due = store.next_due(100)?.unwrap();
+        store.deliver_scheduled(&due, 100, || live::Outcome::Uncertain)?;
+        assert!(store.next_due(100)?.is_none());
+        assert_eq!(store.scheduled_entries()?[0].state, "needs_check");
+        assert_eq!(
+            store.load()?.unwrap().batch.drafts[0].state,
+            DraftState::NeedsCheck
+        );
+        assert!(store.sent_history()?.is_empty());
+        assert_eq!(store.blocked_recipients()?.len(), 1);
+        Ok(())
     }
 
     #[test]

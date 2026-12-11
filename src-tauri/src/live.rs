@@ -28,9 +28,10 @@ pub(crate) fn wire_id(sender: &str, batch: &str, lead: &str) -> String {
 
 impl Store {
     pub(crate) fn blocked_recipients(&self) -> StorageResult<Vec<serde_json::Value>> {
-        let mut statement = self
-            .0
-            .prepare("SELECT lead_id, recipient FROM live_attempts WHERE outcome != 'rejected'")?;
+        let mut statement = self.0.prepare(
+            "SELECT lead_id, recipient FROM live_attempts WHERE outcome != 'rejected'
+             UNION SELECT lead_id, recipient FROM scheduled_outreach WHERE state = 'queued'",
+        )?;
         let rows = statement.query_map([], |row| {
             Ok(serde_json::json!({
                 "lead_id": row.get::<_, String>(0)?,
@@ -77,7 +78,8 @@ impl Store {
         for (index, lead, address) in &pending {
             if pending.iter().any(|(other, other_lead, other_address)| {
                 other != index && (other_lead == lead || other_address == address)
-            }) || self.has_live_attempt(sender, &campaign, lead, address)?
+            }) || has_live_attempt(&self.0, sender, Some(&campaign), lead, address)?
+                || Self::has_scheduled(&self.0, sender, lead, address)?
             {
                 return Err(format!("Duplicate or unresolved live send for {address}.").into());
             }
@@ -87,32 +89,12 @@ impl Store {
             let tx = self
                 .0
                 .transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let existing: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM live_attempts WHERE sender = ?1 AND campaign_id = ?2
-                    AND (lead_id = ?3 OR recipient = ?4) AND outcome != 'rejected')",
-                params![sender, campaign, lead, address],
-                |row| row.get(0),
-            )?;
-            if existing {
-                return Err(format!("Duplicate or unresolved live send for {address}.").into());
+            if Self::has_scheduled(&tx, sender, &lead, &address)? {
+                return Err(format!("This recipient is already scheduled: {address}.").into());
             }
-            tx.execute(
-                "INSERT INTO live_attempts (batch_id, campaign_id, lead_id, sender, recipient, outcome)
-                 VALUES (?1, ?2, ?3, ?4, ?5, 'uncertain')",
-                params![batch_id, campaign, lead, sender, address],
-            )?;
-            let attempt = tx.last_insert_rowid();
-            let draft = &saved.batch.drafts[index];
-            tx.execute(
-                "INSERT INTO sent_details (attempt_id, subject, body, message_id) VALUES (?1, ?2, ?3, ?4)",
-                params![attempt, draft.subject, draft.body, wire_id(sender, &batch_id, &lead)],
-            )?;
+            let draft = &mut saved.batch.drafts[index];
+            let attempt = reserve_attempt(&tx, &batch_id, &campaign, sender, draft)?;
             saved.batch.receipt = true;
-            saved.batch.drafts[index].state = DraftState::NeedsCheck;
-            saved.batch.drafts[index].live_result = Some(
-                "Gmail outcome is uncertain. Check Gmail Sent before taking any further action."
-                    .into(),
-            );
             saved.revision = Self::write_batch(&tx, saved.revision, &saved.batch)?;
             tx.commit()?;
 
@@ -125,35 +107,12 @@ impl Store {
                 .0
                 .transaction_with_behavior(TransactionBehavior::Immediate)?;
             let draft = &mut saved.batch.drafts[index];
-            match outcome {
-                Outcome::Accepted(message_id, thread_id) => {
-                    tx.execute(
-                        "UPDATE sent_details SET thread_id = ?1 WHERE attempt_id = ?2",
-                        params![thread_id, attempt],
-                    )?;
-                    tx.execute(
-                        "UPDATE live_attempts SET outcome = 'accepted', gmail_id = ?1,
-                         accepted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?2",
-                        params![message_id, attempt],
-                    )?;
-                    draft.state = DraftState::Sent;
-                    draft.live_result = Some(
-                        "Gmail accepted this email. Its receipt is available to Tracker Project."
-                            .into(),
-                    );
-                    report.accepted += 1;
-                }
-                Outcome::Rejected(reason) => {
-                    tx.execute(
-                        "UPDATE live_attempts SET outcome = 'rejected' WHERE id = ?1",
-                        [attempt],
-                    )?;
-                    draft.state = DraftState::Approved;
-                    draft.live_result = Some(reason);
-                    report.rejected += 1;
-                }
+            match &outcome {
+                Outcome::Accepted(..) => report.accepted += 1,
+                Outcome::Rejected(_) => report.rejected += 1,
                 Outcome::Uncertain => unreachable!(),
             }
+            record_attempt(&tx, attempt, draft, outcome)?;
             let final_state = draft.state.clone();
             let final_result = draft.live_result.clone();
             // Keep the receipt even if another window switched batches during delivery.
@@ -195,21 +154,91 @@ impl Store {
         }
         Ok(report)
     }
+}
 
-    fn has_live_attempt(
-        &self,
-        sender: &str,
-        campaign: &str,
-        lead: &str,
-        address: &str,
-    ) -> StorageResult<bool> {
-        Ok(self.0.query_row(
-            "SELECT EXISTS(SELECT 1 FROM live_attempts WHERE sender = ?1 AND campaign_id = ?2
-              AND (lead_id = ?3 OR recipient = ?4) AND outcome != 'rejected')",
-            params![sender, campaign, lead, address],
-            |row| row.get(0),
-        )?)
+pub(super) fn has_live_attempt(
+    connection: &Connection,
+    sender: &str,
+    campaign: Option<&str>,
+    lead: &str,
+    address: &str,
+) -> StorageResult<bool> {
+    Ok(connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM live_attempts WHERE sender = ?1
+          AND (?2 IS NULL OR campaign_id = ?2)
+          AND (lead_id = ?3 OR recipient = ?4) AND outcome != 'rejected')",
+        params![sender, campaign, lead, address],
+        |row| row.get(0),
+    )?)
+}
+
+pub(super) fn reserve_attempt(
+    connection: &Connection,
+    batch: &str,
+    campaign: &str,
+    sender: &str,
+    draft: &mut Draft,
+) -> StorageResult<i64> {
+    let lead = draft.lead_id.as_deref().ok_or("Missing lead ID.")?;
+    let address = draft.to.trim().to_ascii_lowercase();
+    if has_live_attempt(connection, sender, Some(campaign), lead, &address)? {
+        return Err(format!("Duplicate or unresolved live send for {address}.").into());
     }
+    connection.execute(
+        "INSERT INTO live_attempts (batch_id, campaign_id, lead_id, sender, recipient, outcome)
+         VALUES (?1, ?2, ?3, ?4, ?5, 'uncertain')",
+        params![batch, campaign, lead, sender, address],
+    )?;
+    let attempt = connection.last_insert_rowid();
+    connection.execute(
+        "INSERT INTO sent_details (attempt_id, subject, body, message_id) VALUES (?1, ?2, ?3, ?4)",
+        params![
+            attempt,
+            draft.subject,
+            draft.body,
+            wire_id(sender, batch, lead)
+        ],
+    )?;
+    draft.state = DraftState::NeedsCheck;
+    draft.live_result = Some(
+        "Gmail outcome is uncertain. Check Gmail Sent before taking any further action.".into(),
+    );
+    Ok(attempt)
+}
+
+pub(super) fn record_attempt(
+    connection: &Connection,
+    attempt: i64,
+    draft: &mut Draft,
+    outcome: Outcome,
+) -> StorageResult<()> {
+    match outcome {
+        Outcome::Accepted(message_id, thread_id) => {
+            connection.execute(
+                "UPDATE sent_details SET thread_id = ?1 WHERE attempt_id = ?2",
+                params![thread_id, attempt],
+            )?;
+            connection.execute(
+                "UPDATE live_attempts SET outcome = 'accepted', gmail_id = ?1,
+                 accepted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?2",
+                params![message_id, attempt],
+            )?;
+            draft.state = DraftState::Sent;
+            draft.live_result = Some(
+                "Gmail accepted this email. Its receipt is available to Tracker Project.".into(),
+            );
+        }
+        Outcome::Rejected(reason) => {
+            connection.execute(
+                "UPDATE live_attempts SET outcome = 'rejected' WHERE id = ?1",
+                [attempt],
+            )?;
+            draft.state = DraftState::Approved;
+            draft.live_result = Some(reason);
+        }
+        Outcome::Uncertain => {}
+    }
+    Ok(())
 }
 
 #[derive(Serialize)]
