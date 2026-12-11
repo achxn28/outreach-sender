@@ -28,6 +28,9 @@ pub(crate) fn run(args: &[OsString], identifier: &str) -> StorageResult<()> {
                 println!("Batch {id} was already imported. Saved drafts are unchanged.");
             }
         }
+        [command] if command == "schedule-worker" => {
+            crate::gmail::scheduled::run_worker(identifier, &database_path(identifier)?)?;
+        }
         [command] if command == "status" => {
             println!(
                 "{}",

@@ -11,7 +11,7 @@ use crate::storage::{
     Draft, DraftState, Store,
 };
 
-fn message(sender: &str, draft: &Draft, message_id: String) -> Result<String, String> {
+pub(super) fn message(sender: &str, draft: &Draft, message_id: String) -> Result<String, String> {
     if draft.subject.trim().is_empty()
         || draft.subject.chars().any(char::is_control)
         || draft.body.trim().is_empty()
@@ -107,6 +107,9 @@ pub(crate) async fn gmail_send_approved(
     revision: i64,
 ) -> Result<Report, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        if crate::send_window::next_send_time().is_some() {
+            return Err("The send window has closed. Review the scheduled send time.".into());
+        }
         let guard = app.state::<AccountOperation>();
         let _lock = guard
             .0
@@ -146,6 +149,9 @@ pub(crate) async fn gmail_send_approved(
             })
             .collect::<Result<HashMap<_, _>, String>>()?;
         let (session, access) = client.verified_session(&account)?;
+        if crate::send_window::next_send_time().is_some() {
+            return Err("The send window has closed. Review the scheduled send time.".into());
+        }
         store
             .send_approved(saved, &account.email.to_ascii_lowercase(), |draft| {
                 deliver(&session, &access, &prepared[&draft.id], None)

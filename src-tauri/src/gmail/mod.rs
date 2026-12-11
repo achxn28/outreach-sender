@@ -3,6 +3,7 @@ mod callback;
 mod credentials;
 pub(crate) mod followup;
 mod oauth;
+pub(crate) mod scheduled;
 mod test_mail;
 
 use std::{path::PathBuf, sync::Mutex};
