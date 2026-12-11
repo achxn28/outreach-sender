@@ -29,14 +29,9 @@ pub(crate) fn run(args: &[OsString], identifier: &str) -> StorageResult<()> {
             }
         }
         [command] if command == "status" => {
-            let (active, archived) = Store::open(&database_path(identifier)?)?.batches()?;
             println!(
                 "{}",
-                serde_json::to_string_pretty(&json!({
-                    "schema_version": 1,
-                    "active": active.map(|saved| overview(&saved.batch)),
-                    "archived": archived.iter().map(overview).collect::<Vec<_>>()
-                }))?
+                serde_json::to_string_pretty(&status(&database_path(identifier)?)?)?
             );
         }
         [command, file_flag, file, opp_flag, opportunities, activity_flag, activities]
@@ -84,6 +79,18 @@ pub(crate) fn run(args: &[OsString], identifier: &str) -> StorageResult<()> {
         _ => return Err(format!("Usage:\n{HELP}").into()),
     }
     Ok(())
+}
+
+pub(crate) fn status(path: &std::path::Path) -> StorageResult<serde_json::Value> {
+    let mut store = Store::open(path)?;
+    let blocked = store.blocked_recipients()?;
+    let (active, archived) = store.batches()?;
+    Ok(json!({
+        "schema_version": 1,
+        "active": active.map(|saved| overview(&saved.batch)),
+        "archived": archived.iter().map(overview).collect::<Vec<_>>(),
+        "blocked": blocked,
+    }))
 }
 
 fn overview(batch: &Batch) -> serde_json::Value {

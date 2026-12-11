@@ -27,6 +27,19 @@ pub(crate) fn wire_id(sender: &str, batch: &str, lead: &str) -> String {
 }
 
 impl Store {
+    pub(crate) fn blocked_recipients(&self) -> StorageResult<Vec<serde_json::Value>> {
+        let mut statement = self
+            .0
+            .prepare("SELECT lead_id, recipient FROM live_attempts WHERE outcome != 'rejected'")?;
+        let rows = statement.query_map([], |row| {
+            Ok(serde_json::json!({
+                "lead_id": row.get::<_, String>(0)?,
+                "to": row.get::<_, String>(1)?,
+            }))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     pub(crate) fn send_approved(
         &mut self,
         mut saved: SavedBatch,

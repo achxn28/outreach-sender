@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { prepareBatch, wasContacted } from "./prepare-batch.mjs";
 
 const normalize = value => value?.trim().toLowerCase() || "";
 const emailPattern = /^[^\s@:/<>]+@[^\s@:/<>]+\.[^\s@:/<>]+$/;
@@ -189,6 +190,11 @@ async function importWorkbook(values, tracker) {
     }
     if (values.apply) sync = await syncOutreachReceipts(store);
     const [opportunities, activities] = store ? await Promise.all([store.list(), store.allActivities()]) : listHistory();
+    if (values.prepare) {
+      const result = prepareBatch(leads, opportunities, activities, values.status, values.limit, values.background);
+      console.log(JSON.stringify(result));
+      return;
+    }
     const lastSent = new Map();
     for (const activity of activities) {
       if (!["Initial email sent", "Follow-up email sent"].includes(activity.activity_type)) continue;
@@ -197,7 +203,7 @@ async function importWorkbook(values, tracker) {
     }
     const workbookIndex = indexLeads(leads);
     const contacted = opportunities.filter(item => item.type !== "Formal Internship" && workbookIndex.match(item) && (
-      lastSent.has(item.id) || ["Contacted / Applied", "Responded", "Meeting / Interview", "Offer"].includes(item.status)
+      lastSent.has(item.id) || wasContacted(item)
     )).map(item => ({
       organization: item.organization_name, contact: item.contact_name, status: item.status,
       lastEmailSentAt: lastSent.get(item.id) ?? null,
@@ -244,9 +250,19 @@ async function main() {
       sqlite: { type: "string" },
       apply: { type: "boolean" },
       watch: { type: "boolean" },
+      prepare: { type: "boolean" },
+      limit: { type: "string" },
     },
   });
-  if (values.watch) values.file ??= resolve(homedir(), "Downloads", "Summer 2027 Outreach - Final.xlsx");
+  if (values.prepare) {
+    if (values.apply || values.watch) throw new Error("Prepare batches separately from Tracker imports.");
+    const request = JSON.parse(readFileSync(0, "utf8"));
+    values.status = request.status;
+    values.background = request.background;
+    values.limit = Number(values.limit ?? 10);
+    if (!Number.isInteger(values.limit) || values.limit < 1 || values.limit > 10) throw new Error("Use a batch size from 1 to 10.");
+  }
+  if (values.watch || values.prepare) values.file ??= resolve(homedir(), "Downloads", "Summer 2027 Outreach - Final.xlsx");
   if (!values.file) throw new Error("Usage: npm run tracker:import -- --file WORKBOOK [--apply] [--tracker PATH] [--sqlite PATH]");
   values.file = resolve(values.file);
   const tracker = resolve(values.tracker ?? fileURLToPath(new URL("../../Tracker-Project/", import.meta.url)));
