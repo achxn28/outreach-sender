@@ -1,10 +1,12 @@
 import { confirmAction } from './confirm.mjs';
+import { formatSendTime } from './send-time.mjs';
 import { createBatchStorage } from './batch-storage.mjs';
 import { makeDrafts, getOpener, canApprove, editDraft, demoOutcome } from './drafts.mjs';
 
 const byId = (id) => document.getElementById(id);
 const fields = ['to', 'subject', 'body'];
 const terminal = ['Sending', 'Sent', 'Failed', 'Needs check'];
+const readOnly = state => state === 'Scheduled' || terminal.includes(state);
 const isSimulatedOutcome = (draft) => !draft.live_result && terminal.includes(draft.state);
 const trimmed = (state) => state.toLowerCase().replace(' ', '-');
 const storage = createBatchStorage((command, args) => window.__TAURI__.core.invoke(command, args));
@@ -28,10 +30,12 @@ async function checkForImportedBatch() {
   try {
     const saved = await storage.latest();
     batchAvailable = !!saved?.batch.batch_id && saved.batch.batch_id !== batchIdentity.batch_id;
-    if (batchAvailable && !busy && !writes && !saveError
+    if (saved && saved.revision > storage.revision() && !busy && !writes && !saveError
         && document.hasFocus() && !document.querySelector('dialog[open]')) {
-      byId('parked').checked = false;
-      byId('queue-feedback').textContent = '';
+      if (batchAvailable) {
+        byId('parked').checked = false;
+        byId('queue-feedback').textContent = '';
+      }
       await restoreBatch(saved);
       batchAvailable = false;
     }
@@ -104,6 +108,7 @@ function renderStatus() {
   byId('progress').textContent = `${drafts.length} drafts · ${count('Parked')} parked`;
   byId('total').textContent = busy
     ? liveBusy ? 'Sending live via Gmail…' : `${completed} of ${submitted} results received`
+    : count('Scheduled') ? `${count('Scheduled')} scheduled · ${approved} approved`
     : receipt
     ? `${count('Sent')} sent · ${count('Failed')} failed · ${count('Needs check')} need checking`
     : `${approved} approved of ${drafts.length} drafts`;
@@ -133,7 +138,7 @@ function renderEditor(fill) {
   byId('recipient').textContent = name;
   byId('organization').textContent = organization;
   byId('campaign').textContent = campaign;
-  const locked = busy || terminal.includes(state);
+  const locked = busy || readOnly(state);
   for (const field of fields) {
     if (fill) byId(field).value = selected[field];
     byId(field).readOnly = locked;
@@ -173,7 +178,7 @@ function selectDraft(draft) {
 }
 
 function mark(state) {
-  if (busy || !selected || terminal.includes(selected.state)) return;
+  if (busy || !selected || readOnly(selected.state)) return;
   if (state === 'Approved' && !canApprove(selected)) {
     const feedback = byId('editor').open ? 'feedback' : 'queue-feedback';
     byId(feedback).textContent = 'Check the address, subject, message, and sources before approving.';
@@ -290,15 +295,29 @@ byId('send-live').addEventListener('click', async () => {
   let attempted = false;
   try {
     const invoke = window.__TAURI__.core.invoke;
-    const { email } = await invoke('gmail_status');
+    const [{ email }, dueAt] = await Promise.all([invoke('gmail_status'), invoke('next_send_time')]);
     if (!email) throw new Error('Connect Gmail before sending live.');
+    const scheduled = dueAt !== null;
+    const running = scheduled && await invoke('background_status');
     const recipients = approved.map(draft => draft.to.trim()).join('\n');
-    if (!await confirmAction('Send live via Gmail?', `From: ${email}\n\nTo:\n${recipients}`, `Send ${approved.length} ${approved.length === 1 ? 'email' : 'emails'}`)) return;
+    const scheduleDetails = scheduled ? `\n\nSend time: ${formatSendTime(dueAt)}.${
+      running ? '' : '\nEnable background sends in Scheduled sends to deliver this queue.'
+    }` : '';
+    const label = scheduled ? 'Schedule' : 'Send';
+    const title = scheduled ? 'Schedule Gmail send?' : 'Send live via Gmail?';
+    if (!await confirmAction(title, `From: ${email}\n\nTo:\n${recipients}${scheduleDetails}`, `${label} ${approved.length} ${approved.length === 1 ? 'email' : 'emails'}`)) return;
     liveBusy = true;
     render();
     attempted = true;
-    const result = await invoke('gmail_send_approved', { expectedEmail: email, revision });
-    byId('queue-feedback').textContent = `Gmail accepted ${result.accepted}. Rejected: ${result.rejected}. Needs check: ${result.uncertain}.`;
+    if (scheduled) {
+      const count = await invoke('schedule_approved', { expectedEmail: email, revision, dueAt });
+      byId('queue-feedback').textContent = `Scheduled ${count} for ${formatSendTime(dueAt)}.${
+        running ? '' : ' Enable background sends in Scheduled sends.'
+      }`;
+    } else {
+      const result = await invoke('gmail_send_approved', { expectedEmail: email, revision });
+      byId('queue-feedback').textContent = `Gmail accepted ${result.accepted}. Rejected: ${result.rejected}. Needs check: ${result.uncertain}.`;
+    }
   } catch (error) {
     byId('queue-feedback').textContent = String(error);
   } finally {
@@ -361,6 +380,8 @@ async function restoreBatch(snapshot) {
   }
 }
 window.addEventListener('focus', () => void checkForImportedBatch());
+window.addEventListener('scheduled-change', () => void checkForImportedBatch());
+window.setInterval(() => void checkForImportedBatch(), 10_000);
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.addEventListener('close', () => void checkForImportedBatch());
 }

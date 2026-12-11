@@ -34,7 +34,7 @@ p, h1, h2 { margin: 0; }
 .brand { font-weight: 680; }
 .demo { margin-left: 12px; border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; }
 .demo, .sender span, .eyebrow, .filter, .send-tools label { font-size: .75rem; color: var(--muted); }
-.sender { display: flex; align-items: center; gap: 10px; }
+.sender { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 code, kbd, .eyebrow, .state { font-family: ui-monospace, monospace; }
 main { flex: 1; width: 100%; max-width: 1600px; margin: auto; padding: 22px 28px; }
 .overview { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 17px; }
@@ -73,6 +73,7 @@ h1 { font-size: clamp(1.65rem, 3vw, 2.3rem); font-weight: 640; letter-spacing: -
 .state { font-size: .69rem; color: var(--muted); padding-top: 3px; }
 [data-state="sent"] .state, [data-state="approved"] .state { color: #a9d1a9; }
 [data-state="failed"] .state { color: #f0aba1; }
+[data-state="scheduled"] .state { color: var(--amber); }
 [data-state="needs-check"] .state { color: #dac3ee; }
 .editor {
   width: min(640px, calc(100% - 28px));
@@ -176,3 +177,27 @@ footer code { color: var(--muted); font-size: .78rem; }
 .sent-history select { width: 100%; }
 
 #confirm-message { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 12px; }
+
+#prepare-status:not(:empty),
+#scheduled-background,
+#scheduled-status:not(:empty) {
+  margin: 10px 0;
+  color: var(--muted);
+  font-size: .84rem;
+}
+#scheduled-list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+#scheduled-list li {
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: .84rem;
+  overflow-wrap: anywhere;
+}
+#scheduled-list button { justify-self: start; }
